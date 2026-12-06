@@ -1,7 +1,7 @@
 {
   "name": "pingo",
-  "version": "0.2.0",
-  "description": "Pingo, um mascote animado num painel ao lado do chat que reage ao que o Claude está fazendo e mostra o uso de tokens",
+  "version": "0.3.0",
+  "description": "Pingo, um mascote animado num painel ao lado do chat que reage ao que o Claude está fazendo, mostra o projeto (branch, alterações, tarefas em segundo plano) e o uso de tokens",
   "author": { "name": "mauromms" },
   "license": "MIT",
   "types": "./types/index.d.ts"

@@ -4,6 +4,7 @@
 import type { SessionUsage } from 'claude-code'
 
 import type { Usage } from '../types'
+import { HEAD, PAD, W, cardSize, cardSvg, escape, liveCorner } from './card'
 
 export const EMPTY_USAGE: Usage = { contextWindow: 0, limits: [], at: 0 }
 
@@ -31,9 +32,9 @@ const SHORT_NAMES: Record<string, string> = {
   spend_limit: 'gasto',
 }
 
-const kilo = (n: number): string =>
-  n >= 1_000_000
-    ? `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M`
+export const kilo = (n: number): string =>
+  n >= 999_500
+    ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
     : n >= 1000
       ? `${Math.round(n / 1000)}k`
       : String(n)
@@ -119,13 +120,7 @@ export const bar = (free: number, width = 16): string => {
   return '━'.repeat(cells) + '╌'.repeat(width - cells)
 }
 
-const escape = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-const W = 300
-const PAD = 16
 const TRACK = W - PAD * 2
-const HEAD = 44
 const ROW = 64
 /** Where a reset note starts, its clock just before it. */
 const NOTE_X = 168
@@ -179,45 +174,25 @@ const meter = (row: UsageRow, index: number): string => {
   )
 }
 
-/** The usage card: a whole SVG document that reads in light and dark. */
 /** The card's height in its own units, where it is `W` wide. */
 const cardHeight = (rows: UsageRow[]): number => HEAD + Math.max(1, rows.length) * ROW + 4
 
 /** The pixel size of the card drawn `width` wide. */
-export const usageSize = (rows: UsageRow[], width: number): { width: number; height: number } => ({
-  width,
-  height: Math.round((cardHeight(rows) * width) / W),
-})
+export const usageSize = (rows: UsageRow[], width: number): { width: number; height: number } =>
+  cardSize(cardHeight(rows), width)
 
-export const usageSvg = (rows: UsageRow[], width = W): string => {
-  const height = cardHeight(rows)
-  const size = usageSize(rows, width)
-  const body =
-    rows.length === 0
-      ? `<text x="${PAD}" y="${HEAD + 16}" class="s small">Aparece depois da primeira resposta.</text>`
-      : rows.map(meter).join('')
-
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="${size.width}" height="${size.height}">` +
-    `<style>` +
-    `text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}` +
-    `.t{fill:#2B2350}.s{fill:#6E6A8C;color:#6E6A8C}` +
-    `.label{font-size:14px;font-weight:600}.value{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}` +
-    `.small{font-size:11.5px;font-variant-numeric:tabular-nums}` +
-    `.title{font-size:12px;font-weight:700;letter-spacing:.08em}` +
-    `.track{fill:#8B7CF6;fill-opacity:.14}.card{fill:#8B7CF6;fill-opacity:.07;stroke:#8B7CF6;stroke-opacity:.28}` +
-    `.vg{fill:#15935A}.vm{fill:#B7700A}.vl{fill:#D9363E}` +
-    `@media (prefers-color-scheme:dark){.t{fill:#F1EEFF}.s{fill:#A7A2C6;color:#A7A2C6}` +
-    `.track{fill-opacity:.2}.card{fill-opacity:.1;stroke-opacity:.35}.vg{fill:#4ADE80}.vm{fill:#FBBF24}.vl{fill:#FB7185}}` +
-    `</style>` +
-    `<rect x="1" y="1" width="${W - 2}" height="${height - 2}" rx="14" class="card"/>` +
-    `<text x="${PAD}" y="27" class="t title">USO DE TOKENS</text>` +
-    `<circle cx="${W - PAD - 4}" cy="23" r="4" fill="#22C55E"><animate attributeName="opacity" values="1;.35;1" dur="2s" repeatCount="indefinite"/></circle>` +
-    `<text x="${W - PAD - 14}" y="27" text-anchor="end" class="s small">ao vivo</text>` +
-    body +
-    `</svg>`
-  )
-}
+/** The usage card: a whole SVG document that reads in light and dark. */
+export const usageSvg = (rows: UsageRow[], width = W): string =>
+  cardSvg({
+    title: 'Uso de tokens',
+    height: cardHeight(rows),
+    width,
+    corner: liveCorner('ao vivo'),
+    body:
+      rows.length === 0
+        ? `<text x="${PAD}" y="${HEAD + 16}" class="s small">Aparece depois da primeira resposta.</text>`
+        : rows.map(meter).join(''),
+  })
 
 export const usageAlt = (rows: UsageRow[]): string =>
   rows.length === 0
@@ -226,8 +201,8 @@ export const usageAlt = (rows: UsageRow[]): string =>
         .map(row => `${row.label} ${row.value}${row.note === undefined ? '' : `, ${row.note}`}`)
         .join('; ')}`
 
-/** The one line kept under the prompt. */
-export const statusLine = (usage: Usage): string | undefined => {
+/** The usage's parts of the one line kept under the prompt. */
+export const usageStatus = (usage: Usage): string[] => {
   const parts: string[] = []
 
   if (usage.contextWindow > 0 && usage.contextPercent !== undefined) {
@@ -242,5 +217,5 @@ export const statusLine = (usage: Usage): string | undefined => {
     )
   }
 
-  return parts.length === 0 ? undefined : `💧 ${parts.join(' · ')}`
+  return parts
 }

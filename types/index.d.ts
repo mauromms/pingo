@@ -6,6 +6,8 @@ export type Mood =
   | 'searching'
   | 'writing'
   | 'working'
+  | 'delegating'
+  | 'party'
   | 'done'
   | 'oops'
 
@@ -30,8 +32,44 @@ export type Usage = {
   at: number
 }
 
+/** Lines and files changed, as a working copy's diff counts them. */
+export type Change = { files: number; added: number; removed: number }
+
+/** The working copy the session is in, as last looked at. */
+export type Project = {
+  isRepo: boolean
+  branch?: string
+  defaultBranch?: string
+  /** Everything this branch changed from the default branch, commits and all. */
+  onBranch?: Change
+  /** What is not in a commit yet. */
+  open?: Change
+}
+
+/** One piece of work running in the background. */
+export type Helper = {
+  id: string
+  kind: 'shell' | 'agent' | 'monitor'
+  label: string
+  startedAt: number
+}
+
+export type Helpers = {
+  running: Helper[]
+  finished: number
+  failed: number
+  /** The last time the clock was read, to show how long each has run. */
+  at: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    pingo: { scene: Shaped<Scene>; frame: number; usage: Shaped<Usage> }
+    pingo: {
+      scene: Shaped<Scene>
+      frame: number
+      usage: Shaped<Usage>
+      project: Shaped<Project>
+      helpers: Shaped<Helpers>
+    }
   }
 }
