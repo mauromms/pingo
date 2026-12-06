@@ -13,17 +13,29 @@ Pingo é uma gotinha de tinta com um broto na cabeça que mora num painel ao lad
 | pesquisando na web (WebSearch, WebFetch) | passeia uma lupa, com um globo girando |
 | escrevendo (Edit, Write ou a resposta) | rabisca num papel |
 | chamando um subagente | acena e manda um mini-Pingo ajudar |
+| rodando testes, build ou linter | confere uma prancheta ao lado de um frasco borbulhando 🧪 |
 | rodando comandos ou outras ferramentas | saltita ao lado de engrenagens |
+| esperando você (permissão, pergunta, plano) | acena com um balão de **!**: "Ei, preciso de você!" 👋 |
 | fazendo um commit, um push ou abrindo um PR | faz festa, com chapéu e confete 🎉 |
-| terminando | pula de braços para cima, com brilhos |
-| com erro | fica preocupado, com uma gota de suor |
-| parado | respira e pisca; depois de 2 minutos, cochila (mas não enquanto há tarefas rodando) |
+| terminando, ou com os testes passando | pula de braços para cima, com brilhos ("Os testes passaram! ✅ 12 testes ok") |
+| com erro, ou com testes falhando | fica preocupado, com uma gota de suor ("2 testes falharam. 😟") |
+| com os tokens acabando | fica cansado, com a bateria piscando |
+| parado | respira e pisca; depois de 2 minutos, cochila (mas não enquanto há tarefas rodando ou enquanto espera você) |
+
+Ele também cumprimenta pelo horário ao abrir ("Bom dia!", "Boa tarde!", "Boa noite!"), varia um pouco as falas e comemora marcos da sessão com um aviso rápido ("📚 100 arquivos lidos nesta sessão!").
 
 ## O painel, de cima para baixo
 
 **O Pingo e o balão de fala** dizem o que está acontecendo agora, em português simples.
 
 **Contadores**: quantos arquivos foram lidos, buscas feitas e arquivos escritos nesta sessão (os dos subagentes também contam).
+
+**Alertas** (só quando algo está acabando):
+
+- **contexto** com 80% ou mais de uso: avisa que a conversa está quase cheia e mostra o botão **Compactar a conversa**, que escreve `/compact` no campo de mensagem;
+- **limite de 5 horas** ou **semanal** com 90% ou mais de uso: diz quanto resta e quando renova.
+
+Cada alerta aparece uma vez como aviso rápido e, no fim da resposta, no balão do Pingo. Ele só volta a avisar quando o uso cair e subir de novo (ou quando a janela do limite renovar).
 
 **Em segundo plano**: comandos, subagentes e monitores que estão rodando, cada um com há quanto tempo começou. Quando terminam, saem da lista e entram na contagem de concluídas (ou de falhas). Enquanto houver tarefas rodando, mini-Pingos ficam ao lado dele. O cartão só aparece depois que alguma tarefa começa.
 
@@ -32,24 +44,28 @@ Pingo é uma gotinha de tinta com um broto na cabeça que mora num painel ao lad
 - a branch atual;
 - quantas linhas foram somadas (verde) e removidas (vermelho), e em quantos arquivos: na branch inteira, comparada com a principal, ou só o que ainda não tem commit, quando você está na principal;
 - se ainda há arquivos sem commit;
-- uma **dica 💡** do próximo passo, quando faz sentido: fazer um commit quando há muita coisa acumulada, criar uma branch quando você está mexendo direto na principal, abrir um PR quando está tudo commitado.
+- como a branch está em relação ao remoto: commits **para enviar (↑)** e **novos no remoto (↓)**, desde o último fetch, ou se ela ainda não foi enviada;
+- os **3 arquivos mais alterados**;
+- uma **dica 💡** do próximo passo, quando faz sentido: fazer um commit quando há muita coisa acumulada, criar uma branch quando você está mexendo direto na principal, atualizar quando o remoto tem novidades, fazer o push quando há commits parados, abrir um PR quando está tudo enviado.
 
-Junto da dica vem um botão (**Pedir um commit**, **Pedir um PR** ou **Pedir uma branch nova**). Ele só escreve o pedido no campo de mensagem: nada acontece até você revisar e enviar.
+Junto da dica vem um botão (**Pedir um commit**, **Pedir um PR**, **Pedir uma branch nova**, **Pedir um push** ou **Pedir para atualizar**). Ele só escreve o pedido no campo de mensagem: nada acontece até você revisar e enviar.
 
 **Uso de tokens**:
 
 - **Contexto**: quanto da conversa atual ainda cabe na janela do modelo.
 - **Limite de 5 horas** e **limite semanal**: quanto resta do seu plano e quando renova (só em assinaturas do Claude).
 
+**Sessão** (depois da primeira resposta): há quanto tempo a sessão está aberta, quantas respostas, arquivos lidos e escritos, commits (e PRs ou pushes) e quantos testes e builds passaram ou falharam. O mesmo resumo, em texto, sai com `/pingo resumo`.
+
 ## Status line
 
 Um resumo fica fixo embaixo do campo de mensagem:
 
 ```
-💧 ⎇ claude/novo-painel +2,4k −34 · contexto 50% livre · 5h 70% disp. (renova em 2h10) · ⏳ 2 em segundo plano
+💧 ⎇ claude/novo-painel +2,4k −34 ↑2 · contexto 50% livre · 5h 70% disp. (renova em 2h10) · ⏳ 2 em segundo plano
 ```
 
-O painel abre sozinho ao iniciar a sessão e quando o app se reconecta. Para abri-lo a qualquer momento, use `/pingo`. No terminal, o Pingo aparece em texto, com a janela em tela cheia e larga (110 colunas ou mais).
+O painel abre sozinho ao iniciar a sessão e quando o app se reconecta. Para abri-lo a qualquer momento, use `/pingo`; `/pingo resumo` mostra o resumo da sessão. No terminal, o Pingo aparece em texto, com a janela em tela cheia e larga (110 colunas ou mais).
 
 ## Instalação
 
@@ -82,3 +98,18 @@ claude plugin test .
 ## Licença
 
 MIT
+
+### Onde fica cada coisa
+
+| Arquivo | O que faz |
+| --- | --- |
+| `hooks/register.tsx` | os eventos da sessão: liga tudo e guarda o estado |
+| `hooks/pane.tsx` | desenha o painel (cartões no app, texto no terminal) |
+| `hooks/scene.ts` | os humores do Pingo e as falas dele |
+| `hooks/mascot.ts` | o desenho do Pingo em cada humor |
+| `hooks/checks.ts` | reconhece testes, builds e linters e lê o resultado |
+| `hooks/alerts.ts` | os alertas de contexto e de limites |
+| `hooks/project.ts` | o cartão Projeto: git, remoto, dicas e comemorações |
+| `hooks/helpers.ts` | o cartão das tarefas em segundo plano |
+| `hooks/usage.ts` | o cartão de uso de tokens |
+| `hooks/summary.ts` | o cartão Sessão, o `/pingo resumo` e os marcos |

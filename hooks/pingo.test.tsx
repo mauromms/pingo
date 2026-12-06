@@ -25,8 +25,8 @@ test('Pingo rests, then counts a read, on every surface', async ($, on) => {
 
   const before = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-  expect((await before.find({ type: 'Text', text: /de boa/ }))?.text).toBe(
-    'Pingo está de boa, esperando você.',
+  expect((await before.find({ type: 'Text', text: /pronto pra começar/ }))?.text).toMatch(
+    /^(Bom dia|Boa tarde|Boa noite)! Pingo está pronto pra começar\. 💧$/,
   )
   await before.unmount()
 
@@ -48,6 +48,7 @@ test('the pane and the status line show what is left', async ($, on) => {
   on('command.register', () => ({ value: { command: 'pingo' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('clock.every', () => ({ value: undefined }))
+  on('ui.toast', () => ({ value: undefined }))
   on('ui.status', (_, e) => (lines.push(e.text), { value: undefined }))
   on('clock.now', () => ({ value: Date.parse('2026-12-06T12:00:00Z') }))
   on('session.usage', () => ({
@@ -117,10 +118,12 @@ type Body = Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>
 const engine = (on: Parameters<Body>[1], open: number) => {
   const filled: string[] = []
   const lines: (string | undefined)[] = []
+  const toasts: string[] = []
 
   on('command.register', () => ({ value: { command: 'pingo' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('clock.every', () => ({ value: undefined }))
+  on('ui.toast', (_, e) => (toasts.push(String(e.text)), { value: undefined }))
   on('clock.now', () => ({ value: Date.parse('2026-12-06T12:00:00Z') }))
   on('ui.status', (_, e) => (lines.push(e.text), { value: undefined }))
   on('prompt.fill', (_, e) => (filled.push(e.text), { isFilled: true }))
@@ -132,7 +135,7 @@ const engine = (on: Parameters<Body>[1], open: number) => {
   )
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 
-  return { filled, lines }
+  return { filled, lines, toasts }
 }
 
 test('the project card shows the branch and what changed, on every surface', async ($, on) => {
@@ -153,7 +156,7 @@ test('the project card shows the branch and what changed, on every surface', asy
     const alt = all.map(one => String(one.props.alt)).find(one => one.startsWith('Projeto'))
 
     expect(alt).toBe(
-      'Projeto na branch claude/novo-painel; 2 arquivos, 2.428 linhas somadas e 34 removidas, nesta branch, comparada com a main; Tudo salvo em commits; dica: Esta branch está pronta para virar um pull request.',
+      'Projeto na branch claude/novo-painel; 2 arquivos, 2.428 linhas somadas e 34 removidas, nesta branch, comparada com a main; Tudo salvo em commits; mais alterados: a.ts (+2.400 −30), b.ts (+28 −4); dica: Esta branch está pronta para virar um pull request.',
     )
     await ui.press({ key: 'ask-pr' })
     await ui.unmount()
@@ -210,7 +213,7 @@ test('a background command shows as a helper until its notification', async ($, 
     const ui = await $.ui.mount({ ...PANE, surface })
 
     if (surface === 'terminal') {
-      expect(await ui.find({ type: 'Text', text: /⌨  Rodando os testes · agora/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /🧪  Rodando os testes · agora/ })).toBeDefined()
     } else {
       const all = await ui.findAll({ type: 'Svg' })
 
@@ -232,6 +235,7 @@ test('a background command shows as a helper until its notification', async ($, 
 
   expect(await after.find({ type: 'Text', text: /✓ 1 concluída/ })).toBeDefined()
   expect(await after.find({ type: 'Text', text: /Rodando os testes/ })).toBeUndefined()
+  expect(await after.find({ type: 'Text', text: /^Os testes passaram! ✅$/ })).toBeDefined()
   await after.unmount()
 })
 
@@ -244,7 +248,132 @@ test("a subagent's reads count, but Pingo keeps the main mood", async ($, on) =>
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
 
-  expect(await ui.find({ type: 'Text', text: /de boa/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /pronto pra começar/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /lidos 1 · buscas 0/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('tests that fail worry Pingo; tests that pass cheer him', async ($, on) => {
+  engine(on, 0)
+  let answer: unknown = {}
+
+  on('tool.call', () => answer as never)
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+
+  answer = {
+    isError: true,
+    result: 'Exit code 1\nTests:       2 failed, 5 passed, 7 total',
+    text: 'Exit code 1\nTests:       2 failed, 5 passed, 7 total',
+  }
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+
+  const failed = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await failed.find({ type: 'Text', text: /^2 testes falharam\. 😟$/ })).toBeDefined()
+  await failed.unmount()
+
+  answer = { result: { stdout: ' 7 pass\n 0 fail\nRan 7 tests', stderr: '', interrupted: false } }
+  await $.tool.call({ tool: 'Bash', command: 'claude plugin test .' })
+
+  const passed = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await passed.find({ type: 'Text', text: /^Os testes passaram! ✅ 7 testes ok$/ })).toBeDefined()
+  await passed.unmount()
+})
+
+test('Pingo waves when the session waits on the person', async ($, on) => {
+  engine(on, 0)
+  on('session.state', (_, e) => ({ status: e.status }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect(await ui.find({ type: 'Text', text: /preciso da sua permissão/ })).toBeDefined()
+  await ui.unmount()
+
+  await $.session.state({ status: 'busy' })
+
+  const after = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await after.find({ type: 'Text', text: /preciso da sua permissão/ })).toBeUndefined()
+  await after.unmount()
+})
+
+test('a nearly full context raises an alert, said once, with a button to compact', async ($, on) => {
+  const { filled, toasts } = engine(on, 0)
+
+  on('session.usage', () => ({
+    value: {
+      startedAt: 0,
+      context: { tokens: 170_000, window: 200_000, percent: 85 },
+      rateLimits: [{ kind: 'five_hour', percentUsed: 95, resetsAt: '2026-12-06T13:30:00Z' }],
+    },
+  }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect(await ui.find({ type: 'Text', text: /só 15% do contexto livre/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Restam 5% do limite de 5 horas, que renova em 1h30/ })).toBeDefined()
+    await ui.press({ key: 'alert-compact' })
+    await ui.unmount()
+  }
+  expect(filled.at(-1)).toBe('/compact')
+  expect(toasts.filter(one => /contexto livre/.test(one))).toHaveLength(1)
+  expect(toasts.filter(one => /limite de 5 horas/.test(one))).toHaveLength(1)
+})
+
+test('the project card says how far the branch is from its upstream', async ($, on) => {
+  const { filled, lines } = engine(on, 0)
+
+  on('process.run', () => ({
+    value: { exitCode: 0, stdout: '1\t2\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Text', text: /↑ 2 para enviar · ↓ 1 no remoto/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /O remoto tem 1 commit que você ainda não tem/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /a\.ts \+2\.400 −30/ })).toBeDefined()
+  await ui.press({ key: 'ask-pull' })
+  await ui.unmount()
+  expect(filled.at(-1)).toMatch(/^Atualize esta branch/)
+  expect(lines.at(-1)).toBe('💧 ⎇ claude/novo-painel +2,4k −34 ↑2↓1')
+})
+
+test('/pingo resumo sums up the session', async ($, on) => {
+  engine(on, 0)
+  on('command.run', () => ({ text: '' }))
+  on('turn.complete', () => ({ text: '' }))
+  on('tool.call', () => ({
+    result: { stdout: '[claude/novo-painel 9f8e7d6] Pingo cresce\n 1 file changed', stderr: '', interrupted: false },
+  }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+
+  const early = await $.command.run({ command: 'pingo', args: 'resumo' } as never)
+
+  expect(early.text).toMatch(/ainda não tem o que resumir/)
+
+  await $.tool.call({ tool: 'Bash', command: 'git commit -m "Pingo cresce"' })
+  await $.turn.complete({ answer: 'ok', text: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+
+  const summed = await $.command.run({ command: 'pingo', args: 'resumo' } as never)
+
+  expect(summed.text).toMatch(/Resumo da sessão/)
+  expect(summed.text).toMatch(/1 resposta/)
+  expect(summed.text).toMatch(/1 commit, 0 pushes, 0 pull requests/)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
+
+  expect(alts.find(one => one.startsWith('Sessão:'))).toMatch(/1 commit/)
   await ui.unmount()
 })

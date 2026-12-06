@@ -6,9 +6,12 @@ export type Mood =
   | 'searching'
   | 'writing'
   | 'working'
+  | 'testing'
   | 'delegating'
+  | 'asking'
   | 'party'
   | 'done'
+  | 'tired'
   | 'oops'
 
 export type Scene = {
@@ -35,6 +38,9 @@ export type Usage = {
 /** Lines and files changed, as a working copy's diff counts them. */
 export type Change = { files: number; added: number; removed: number }
 
+/** One of the files that changed the most. */
+export type TopFile = { path: string; added: number; removed: number }
+
 /** The working copy the session is in, as last looked at. */
 export type Project = {
   isRepo: boolean
@@ -44,7 +50,18 @@ export type Project = {
   onBranch?: Change
   /** What is not in a commit yet. */
   open?: Change
+  /** Commits here that the upstream does not have yet. */
+  ahead?: number
+  /** Commits the upstream has that are not here, as of the last fetch. */
+  behind?: number
+  /** False when the branch has no upstream yet; absent when unknown. */
+  hasUpstream?: boolean
+  /** The files the headline's diff changed the most, at most three. */
+  top?: TopFile[]
 }
+
+/** What a command checks: tests, a build or a linter. */
+export type CheckKind = 'test' | 'build' | 'lint'
 
 /** One piece of work running in the background. */
 export type Helper = {
@@ -52,6 +69,8 @@ export type Helper = {
   kind: 'shell' | 'agent' | 'monitor'
   label: string
   startedAt: number
+  /** Set when the command runs tests, a build or a linter. */
+  check?: CheckKind
 }
 
 export type Helpers = {
@@ -62,6 +81,22 @@ export type Helpers = {
   at: number
 }
 
+/** What the session did so far, for its summary. */
+export type Stats = {
+  /** When the session started, in `$.clock.now()`'s milliseconds; 0 unknown. */
+  startedAt: number
+  /** The last time the clock was read. */
+  at: number
+  turns: number
+  commits: number
+  pushes: number
+  prs: number
+  checksPassed: number
+  checksFailed: number
+  /** The fullest the context window got, in percent. */
+  peakContext: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
     pingo: {
@@ -70,6 +105,7 @@ declare module 'claude-code' {
       usage: Shaped<Usage>
       project: Shaped<Project>
       helpers: Shaped<Helpers>
+      stats: Shaped<Stats>
     }
   }
 }
