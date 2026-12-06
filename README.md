@@ -24,6 +24,23 @@ Pingo é uma gotinha de tinta com um broto na cabeça que mora num painel ao lad
 
 Ele também cumprimenta pelo horário ao abrir ("Bom dia!", "Boa tarde!", "Boa noite!"), varia um pouco as falas e comemora marcos da sessão com um aviso rápido ("📚 100 arquivos lidos nesta sessão!").
 
+## Chapéus
+
+<p align="center"><img src="docs/chapeus.png" alt="O Pingo com cada chapéu: gorro de Papai Noel, cartola, chapéu de bruxa, chapéu de palha, gorro de lã, boné, coroa, laço e touca de dormir" width="640"></p>
+
+Nas datas festivas, o Pingo se veste sozinho:
+
+| Quando | Chapéu |
+| --- | --- |
+| 1º a 26 de dezembro | gorro de Papai Noel 🎅 |
+| 31 de dezembro e 1º de janeiro | cartola 🎩 |
+| 29 a 31 de outubro | chapéu de bruxa 🧙 |
+| junho inteiro (festa junina) | chapéu de palha 🌽 |
+
+Quando cochila, ele põe a touca de dormir 🌙, e na festa de um commit troca o chapéu pelo de festa.
+
+Para escolher um chapéu, use `/pingo chapéu <nome>`: `noel`, `cartola`, `bruxa`, `palha`, `gorro`, `bone`, `coroa`, `laco` ou `touca` (com ou sem acento). A escolha fica guardada para as próximas sessões. `/pingo chapéu auto` volta aos chapéus das datas, `/pingo chapéu nenhum` deixa o Pingo sem chapéu (nem a touca de dormir) e `/pingo chapéu` sozinho mostra o que ele está usando e as opções.
+
 ## O painel, de cima para baixo
 
 **O Pingo e o balão de fala** dizem o que está acontecendo agora, em português simples.
@@ -65,7 +82,7 @@ Um resumo fica fixo embaixo do campo de mensagem:
 💧 ⎇ claude/novo-painel +2,4k −34 ↑2 · contexto 50% livre · 5h 70% disp. (renova em 2h10) · ⏳ 2 em segundo plano
 ```
 
-O painel abre sozinho ao iniciar a sessão e quando o app se reconecta. Para abri-lo a qualquer momento, use `/pingo`; `/pingo resumo` mostra o resumo da sessão. No terminal, o Pingo aparece em texto, com a janela em tela cheia e larga (110 colunas ou mais).
+O painel abre sozinho ao iniciar a sessão e quando o app se reconecta. Para abri-lo a qualquer momento, use `/pingo`; `/pingo resumo` mostra o resumo da sessão e `/pingo chapéu` troca o chapéu dele. No terminal, o Pingo aparece em texto, com a janela em tela cheia e larga (110 colunas ou mais).
 
 ## Instalação
 
@@ -107,6 +124,7 @@ MIT
 | `hooks/pane.tsx` | desenha o painel (cartões no app, texto no terminal) |
 | `hooks/scene.ts` | os humores do Pingo e as falas dele |
 | `hooks/mascot.ts` | o desenho do Pingo em cada humor |
+| `hooks/outfit.ts` | os chapéus: o desenho, as datas festivas e o `/pingo chapéu` |
 | `hooks/checks.ts` | reconhece testes, builds e linters e lê o resultado |
 | `hooks/alerts.ts` | os alertas de contexto e de limites |
 | `hooks/project.ts` | o cartão Projeto: git, remoto, dicas e comemorações |

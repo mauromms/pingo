@@ -1,12 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Helper, Helpers, Mood, Project, Stats, Usage } from '../types'
+import type { Hat, HatChoice, Helper, Helpers, Mood, Outfit, Project, Stats, Usage } from '../types'
 import { freshAlerts } from './alerts'
 import { short } from './card'
 import { CHECK_RUNNING, checkOf, checkSays, outcomeOf } from './checks'
 import { NO_HELPERS, addHelper, endHelper, notificationOf } from './helpers'
 import { BIG, FEAT_SAYS, NO_PROJECT, featOf, lookAtProject, projectStatus } from './project'
+import { HATS, NO_OUTFIT, choiceOf, festiveOf, hatsText, pickedText } from './outfit'
 import { drawPane } from './pane'
 import { AGENTS, START, WAITING_SAYS, WRITES, countOf, detailOf, greetingOf, moodOf } from './scene'
 import type { Count } from './scene'
@@ -34,6 +35,12 @@ const helpers = atom({ plugin: 'pingo', key: 'helpers' } as const, NO_HELPERS, {
 const stats = atom({ plugin: 'pingo', key: 'stats' } as const, NO_STATS, {
   shape: 'stats-1',
 })
+const outfit = atom({ plugin: 'pingo', key: 'outfit' } as const, NO_OUTFIT, {
+  shape: 'outfit-1',
+})
+
+// Where the hat the person picked is kept, across sessions.
+const HAT_KEY = 'hat'
 
 // The module's own copies of what the status line is made of: gone at a
 // reload, where the next reading or event sets them again.
@@ -304,12 +311,51 @@ const startHelper = async ($: EngineInterface, one: Omit<Helper, 'startedAt'>): 
 
 const open = ($: EngineInterface) => $.ui.open({ id: PANE, title: 'Pingo' })
 
+const isChoice = (value: unknown): value is HatChoice =>
+  value === 'auto' || value === 'nenhum' || (typeof value === 'string' && value in HATS)
+
+/** The hat of the date the clock reads, if it is a festive one. */
+const festiveNow = async ($: EngineInterface): Promise<Hat | undefined> => {
+  const day = new Date(await now($))
+
+  return festiveOf(day.getMonth() + 1, day.getDate())
+}
+
+/** Dresses Pingo: the pick kept across sessions and the date's hat. */
+async function dress($: EngineInterface, choice?: HatChoice): Promise<Outfit | undefined> {
+  try {
+    let picked = choice
+
+    if (picked === undefined) {
+      try {
+        const kept = await $.store.get(HAT_KEY)
+
+        if (isChoice(kept)) picked = kept
+      } catch {
+        // No store: the pick this session holds stands.
+      }
+    }
+    const festive = await festiveNow($)
+
+    return await update($, outfit, was => {
+      const next: Outfit = { choice: picked ?? was.choice }
+
+      if (festive !== undefined) next.festive = festive
+
+      return next
+    })
+  } catch {
+    return undefined
+  }
+}
+
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     cwd = e.cwd
     await $.command.register({
       name: 'pingo',
-      description: 'Abre o painel do Pingo, o mascote (/pingo resumo: o resumo da sessão)',
+      description: 'Abre o painel do Pingo, o mascote (/pingo resumo: o resumo da sessão; /pingo chapéu: o chapéu dele)',
     })
     void open($)
     if (e.surface === 'terminal') {
@@ -327,6 +373,7 @@ export const register: Register = on => {
 
     // A reload keeps the session's start; a new session starts the clock.
     await changeStats($, was => (was.startedAt === 0 ? { ...was, startedAt, at: startedAt } : was))
+    await dress($)
     // What a reload kept, so the status line starts whole.
     await changeHelpers($, was => was)
     await measure($)
@@ -347,6 +394,8 @@ export const register: Register = on => {
       }
       lookSoon($, 0)
     })
+    // Each hour, so the date's hat changes at midnight.
+    $.clock.every(3_600_000, () => void dress($))
 
     return next(e)
   })
@@ -361,6 +410,26 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'pingo' }, async ($, e) => {
+    const asked = /^\s*(chap[eé]u|hat)\b\s*(.*)$/i.exec(e.args)
+
+    if (asked !== null) {
+      const words = asked[2] ?? ''
+
+      if (words.trim() === '') return { text: hatsText((await dress($)) ?? (await read($, outfit))) }
+      const choice = choiceOf(words)
+
+      if (choice === undefined) {
+        return { text: `Pingo não conhece o chapéu "${words.trim()}".\n${hatsText(await read($, outfit))}` }
+      }
+      try {
+        await $.store.set(HAT_KEY, choice)
+      } catch {
+        // Kept for this session alone.
+      }
+      const dressed = (await dress($, choice)) ?? { choice }
+
+      return { text: pickedText(choice, dressed.festive) }
+    }
     if (/^\s*(resumo|summary|stats)\b/i.test(e.args)) {
       await changeStats($, was => was)
       const at = await now($)
@@ -372,7 +441,7 @@ export const register: Register = on => {
 
     return {
       text: opened.isPlaced
-        ? 'Pingo chegou! 💧 O painel dele está aberto ao lado do chat. (Dica: /pingo resumo mostra o resumo da sessão.)'
+        ? 'Pingo chegou! 💧 O painel dele está aberto ao lado do chat. (Dicas: /pingo resumo mostra o resumo da sessão; /pingo chapéu troca o chapéu dele.)'
         : `Pingo está pronto, mas este app não desenhou o painel (${opened.reason ?? 'sem motivo informado'}).`,
     }
   })
@@ -533,6 +602,7 @@ export const register: Register = on => {
       project: await read($, project),
       stats: await read($, stats),
       usage: await read($, usage),
+      outfit: await read($, outfit),
       // Only a terminal draws the text frames; elsewhere nothing reads them.
       frame: e.surface === 'terminal' ? await read($, frame) : 0,
     }),

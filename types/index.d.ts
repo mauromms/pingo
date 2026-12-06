@@ -97,6 +97,18 @@ export type Stats = {
   peakContext: number
 }
 
+/** A hat Pingo can wear. */
+export type Hat = 'noel' | 'cartola' | 'bruxa' | 'palha' | 'gorro' | 'bone' | 'coroa' | 'laco' | 'touca'
+
+/** What the person picked: a hat, the date's hat ('auto') or none. */
+export type HatChoice = Hat | 'auto' | 'nenhum'
+
+/** What Pingo wears: the person's pick and the hat of today's date, if any. */
+export type Outfit = {
+  choice: HatChoice
+  festive?: Hat
+}
+
 declare module 'claude-code' {
   interface PluginState {
     pingo: {
@@ -106,6 +118,7 @@ declare module 'claude-code' {
       project: Shaped<Project>
       helpers: Shaped<Helpers>
       stats: Shaped<Stats>
+      outfit: Shaped<Outfit>
     }
   }
 }
