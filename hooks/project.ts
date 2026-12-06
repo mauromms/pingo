@@ -4,7 +4,7 @@
 
 import type { EngineInterface, VcsDiffFile } from 'claude-code'
 
-import type { Change, Project } from '../types'
+import type { Change, Project, TopFile } from '../types'
 import {
   HEAD,
   PAD,
@@ -28,33 +28,78 @@ const changeOf = (files: readonly VcsDiffFile[]): Change => ({
   removed: files.reduce((sum, one) => sum + one.removed, 0),
 })
 
+/** The three files that changed the most, by lines added and removed. */
+export const topOf = (files: readonly VcsDiffFile[], most = 3): TopFile[] =>
+  files
+    .filter(one => one.added + one.removed > 0)
+    .map(one => ({ path: one.path, added: one.added, removed: one.removed }))
+    .sort((a, b) => b.added + b.removed - (a.added + a.removed) || a.path.localeCompare(b.path))
+    .slice(0, most)
+
+/** "2\t5", git's `--left-right --count` of upstream...HEAD: behind, then ahead. */
+export const syncOf = (stdout: string): { behind: number; ahead: number } | undefined => {
+  const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(stdout)
+
+  return match === null ? undefined : { behind: Number(match[1]), ahead: Number(match[2]) }
+}
+
+/** How far the branch is from its upstream; `{}` where that is not known. */
+async function syncWith(
+  $: EngineInterface,
+  root: string,
+): Promise<Pick<Project, 'ahead' | 'behind' | 'hasUpstream'>> {
+  try {
+    const got = await $.process.run(
+      ['git', 'rev-list', '--left-right', '--count', '@{upstream}...HEAD'],
+      { cwd: root, timeoutMs: 5000 },
+    )
+
+    if (got.exitCode !== 0) {
+      return /no upstream|upstream.*not|does not point to a branch/i.test(got.stderr)
+        ? { hasUpstream: false }
+        : {}
+    }
+    const sync = syncOf(got.stdout)
+
+    return sync === undefined ? {} : { ...sync, hasUpstream: true }
+  } catch {
+    return {}
+  }
+}
+
 /** Looks at the working copy again; `NO_PROJECT` outside one. */
 export async function lookAtProject($: EngineInterface, cwd: string): Promise<Project> {
   const copy = await $.vcs.detect({ path: cwd })
 
   if (copy === null) return NO_PROJECT
 
-  const diff = async (base: 'head' | 'default'): Promise<Change | undefined> => {
+  const diff = async (base: 'head' | 'default'): Promise<readonly VcsDiffFile[] | undefined> => {
     try {
       const got = await $.vcs.diff({ path: copy.root, vcs: copy.vcs, base, isStatOnly: true })
 
-      return got.files === undefined ? undefined : changeOf(got.files)
+      return got.files
     } catch {
       return undefined
     }
   }
   const isOnDefault = copy.branch !== null && copy.branch === copy.defaultBranch
-  const [open, onBranch] = await Promise.all([
+  const [openFiles, branchFiles, sync] = await Promise.all([
     diff('head'),
     isOnDefault || copy.defaultBranch === null ? Promise.resolve(undefined) : diff('default'),
+    copy.vcs === 'git' && copy.branch !== null ? syncWith($, copy.root) : Promise.resolve({}),
   ])
+  // The top files follow the card's headline: the branch's, else the open work's.
+  const headlineFiles = branchFiles !== undefined && branchFiles.length > 0 ? branchFiles : openFiles
+  const top = headlineFiles === undefined ? [] : topOf(headlineFiles)
 
   return {
     isRepo: true,
     branch: copy.branch ?? undefined,
     defaultBranch: copy.defaultBranch ?? undefined,
-    open,
-    onBranch,
+    open: openFiles === undefined ? undefined : changeOf(openFiles),
+    onBranch: branchFiles === undefined ? undefined : changeOf(branchFiles),
+    ...sync,
+    ...(top.length === 0 ? {} : { top }),
   }
 }
 
@@ -64,7 +109,7 @@ const lines = (change: Change | undefined): number =>
 /** Uncommitted lines past this make Pingo suggest a commit. */
 export const BIG = 500
 
-export type Ask = 'commit' | 'pr' | 'branch'
+export type Ask = 'commit' | 'pr' | 'branch' | 'push' | 'pull'
 
 /** What the prompt box is filled with when a person presses a suggestion. */
 export const ASKS: Record<Ask, { label: string; text: string }> = {
@@ -80,9 +125,19 @@ export const ASKS: Record<Ask, { label: string; text: string }> = {
     label: '🌱  Pedir uma branch nova',
     text: 'Crie uma branch nova para estas alterações antes de continuar.',
   },
+  push: {
+    label: '📤  Pedir um push',
+    text: 'Faça o push desta branch para o remoto.',
+  },
+  pull: {
+    label: '📥  Pedir para atualizar',
+    text: 'Atualize esta branch com as novidades do remoto (git pull) e me conte se houve conflitos.',
+  },
 }
 
 export type Tip = { text: string; ask?: Ask }
+
+const commits = (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'}`
 
 const isOnDefault = (project: Project): boolean =>
   project.branch !== undefined && project.branch === project.defaultBranch
@@ -103,6 +158,21 @@ export const tipOf = (project: Project): Tip | undefined => {
       text: `Tem bastante coisa sem commit (${compact(lines(project.open))} linhas). Um commit agora guarda esse progresso.`,
       ask: 'commit',
     }
+  }
+  if (open === 0 && (project.behind ?? 0) > 0) {
+    return {
+      text: `O remoto tem ${commits(project.behind!)} que você ainda não tem. Vale atualizar antes de seguir.`,
+      ask: 'pull',
+    }
+  }
+  if (open === 0 && (project.ahead ?? 0) > 0) {
+    return {
+      text: `Você tem ${commits(project.ahead!)} que ainda não ${project.ahead === 1 ? 'foi enviado' : 'foram enviados'} para o remoto.`,
+      ask: 'push',
+    }
+  }
+  if (open === 0 && project.hasUpstream === false && (project.onBranch?.files ?? 0) > 0) {
+    return { text: 'Esta branch ainda não foi enviada para o remoto.', ask: 'push' }
   }
   if (open === 0 && (project.onBranch?.files ?? 0) > 0) {
     return { text: 'Esta branch está pronta para virar um pull request.', ask: 'pr' }
@@ -141,6 +211,37 @@ const openLine = (project: Project): { text: string; isClean: boolean } | undefi
 const GREEN = '#22C55E'
 const RED = '#EF4444'
 
+/** "↑ 2 para enviar · ↓ 1 no remoto", or where the branch stands. */
+export const syncLine = (project: Project): string | undefined => {
+  if (project.hasUpstream === false) {
+    return (project.onBranch?.files ?? 0) > 0 || project.branch !== project.defaultBranch
+      ? 'Ainda não enviada para o remoto'
+      : undefined
+  }
+  if (project.ahead === undefined || project.behind === undefined) return undefined
+  if (project.ahead === 0 && project.behind === 0) return 'Em dia com o remoto'
+  const parts: string[] = []
+
+  if (project.ahead > 0) parts.push(`↑ ${project.ahead} para enviar`)
+  if (project.behind > 0) parts.push(`↓ ${project.behind} no remoto`)
+
+  return parts.join(' · ')
+}
+
+const baseName = (path: string): string => path.split('/').pop() ?? path
+
+/** "src/a/deep/file.ts" fitted to `most` characters, its name kept whole. */
+export const fitPath = (path: string, most = 30): string => {
+  if (path.length <= most) return path
+  const name = baseName(path)
+
+  return name.length + 2 >= most ? short(name, most) : `…/${name}`
+}
+
+const TOP_ROW = 17
+const topHeight = (project: Project): number =>
+  project.top === undefined || project.top.length === 0 ? 0 : 22 + project.top.length * TOP_ROW
+
 const TIP_CHARS = 44
 
 const bodyHeight = (project: Project): number => {
@@ -151,6 +252,8 @@ const bodyHeight = (project: Project): number => {
     HEAD +
     (headline(project).change.files === 0 ? 34 : 76) +
     (openLine(project) === undefined ? 0 : 22) +
+    (syncLine(project) === undefined ? 0 : 22) +
+    topHeight(project) +
     (tip === undefined ? 0 : 18 + tipLines * 15) +
     6
   )
@@ -199,6 +302,32 @@ export const projectSvg = (project: Project, width = W): string => {
     y += 22
   }
 
+  const sync = syncLine(project)
+
+  if (sync !== undefined) {
+    const isEven = sync === 'Em dia com o remoto'
+
+    body += isEven
+      ? `<path d="M${PAD + 1} ${y + 2} l3 3 l5 -6" fill="none" stroke="${GREEN}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<circle cx="${PAD + 5}" cy="${y}" r="4" fill="#8B7CF6"/>`
+    body += `<text x="${PAD + 16}" y="${y + 4}" class="t small">${escape(sync)}</text>`
+    y += 22
+  }
+
+  if (project.top !== undefined && project.top.length > 0) {
+    body += `<text x="${PAD}" y="${y + 8}" class="s small" font-weight="700">Mais alterados</text>`
+    y += 22
+    for (const one of project.top) {
+      const minus = `−${grouped(one.removed)}`
+
+      body +=
+        `<text x="${PAD}" y="${y + 4}" class="t small">${escape(fitPath(one.path, 30))}</text>` +
+        `<text x="${W - PAD}" y="${y + 4}" text-anchor="end" class="small vl">${escape(minus)}</text>` +
+        `<text x="${W - PAD - minus.length * 7 - 6}" y="${y + 4}" text-anchor="end" class="small vg">+${escape(grouped(one.added))}</text>`
+      y += TOP_ROW
+    }
+  }
+
   const tip = tipOf(project)
 
   if (tip !== undefined) {
@@ -235,7 +364,17 @@ export const projectAlt = (project: Project): string => {
   const open = openLine(project)
   const tip = tipOf(project)
 
+  const sync = syncLine(project)
+
   if (open !== undefined) parts.push(open.text)
+  if (sync !== undefined) parts.push(sync)
+  if (project.top !== undefined && project.top.length > 0) {
+    parts.push(
+      `mais alterados: ${project.top
+        .map(one => `${one.path} (+${grouped(one.added)} −${grouped(one.removed)})`)
+        .join(', ')}`,
+    )
+  }
   if (tip !== undefined) parts.push(`dica: ${tip.text}`)
 
   return parts.join('; ')
@@ -260,6 +399,16 @@ export const projectRows = (project: Project): { label: string; value: string; d
 
   if (open !== undefined) rows.push({ label: 'Commit', value: open.text })
 
+  const sync = syncLine(project)
+
+  if (sync !== undefined) rows.push({ label: 'Remoto', value: sync })
+  for (const [i, one] of (project.top ?? []).entries()) {
+    rows.push({
+      label: i === 0 ? 'Mais alterados' : ''.padEnd(14),
+      value: `${fitPath(one.path, 28)} +${grouped(one.added)} −${grouped(one.removed)}`,
+    })
+  }
+
   return rows
 }
 
@@ -269,7 +418,10 @@ export const projectStatus = (project: Project): string | undefined => {
   const { change } = headline(project)
   const name = project.branch === undefined ? undefined : short(project.branch, 28)
   const counts = change.files === 0 ? undefined : `+${compact(change.added)} −${compact(change.removed)}`
-  const parts = [name, counts].filter(one => one !== undefined)
+  const ahead = (project.ahead ?? 0) > 0 ? `↑${project.ahead}` : undefined
+  const behind = (project.behind ?? 0) > 0 ? `↓${project.behind}` : undefined
+  const sync = ahead === undefined && behind === undefined ? undefined : [ahead, behind].filter(Boolean).join('')
+  const parts = [name, counts, sync].filter(one => one !== undefined)
 
   return parts.length === 0 ? undefined : `⎇ ${parts.join(' ')}`
 }

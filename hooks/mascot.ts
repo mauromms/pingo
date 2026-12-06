@@ -235,6 +235,66 @@ const sentOff =
   miniDrop(160, 0, 0.26) +
   `</g>`
 
+/** A flask that bubbles: tests, builds and linters at work. */
+const flask =
+  `<g transform="translate(170 104)">` +
+  `<path d="M-6 -26 L6 -26 M-4 -26 L-4 -10 L-16 12 Q-18 18 -12 18 L12 18 Q18 18 16 12 L4 -10 L4 -26" fill="#fff" fill-opacity=".55" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` +
+  `<path d="M-11 4 L11 4 L15 12 Q16 16 12 16 L-12 16 Q-16 16 -15 12 Z" fill="${LEAF}"/>` +
+  [0, 1, 2]
+    .map(
+      i =>
+        `<circle cx="${-5 + i * 5}" cy="10" r="${2 + (i % 2)}" fill="#fff" opacity="0">` +
+        `<animate attributeName="cy" values="12;-30" dur="1.5s" begin="${i * 0.5}s" ${loop}/>` +
+        `<animate attributeName="opacity" values="0;.9;0" dur="1.5s" begin="${i * 0.5}s" ${loop}/></circle>`,
+    )
+    .join('') +
+  `</g>`
+
+/** A checklist, ticking itself, on Pingo's other side. */
+const checklist =
+  `<g transform="translate(26 92)">` +
+  `<rect width="30" height="40" rx="4" fill="#fff" stroke="#B9B4D6" stroke-width="2"/>` +
+  [0, 1, 2]
+    .map(
+      i =>
+        `<path d="M6 ${11 + i * 10} l3 3 l6 -6" fill="none" stroke="${LEAF}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14" stroke-dashoffset="14">` +
+        `<animate attributeName="stroke-dashoffset" values="14;14;0;0" keyTimes="0;${(0.2 + i * 0.25).toFixed(2)};${(0.3 + i * 0.25).toFixed(2)};1" dur="2.4s" ${loop}/></path>` +
+        line(`M19 ${9 + i * 10} L25 ${9 + i * 10}`, 1.6, '#B9B4D6'),
+    )
+    .join('') +
+  `</g>`
+
+/** A speech balloon with a "!" that pops: Pingo needs the person. */
+const calling =
+  `<g transform="translate(178 46)"><g>` +
+  `<animateTransform attributeName="transform" type="scale" values="1;1.12;1" dur="0.9s" ${loop}/>` +
+  `<path d="M-20 -16 H20 Q26 -16 26 -10 V8 Q26 14 20 14 H-4 L-14 24 L-12 14 H-20 Q-26 14 -26 8 V-10 Q-26 -16 -20 -16 Z" fill="${GOLD}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>` +
+  line('M0 -8 L0 2', 4.5) +
+  `<circle cx="0" cy="8.5" r="2.4" fill="${INK}"/>` +
+  `</g></g>`
+
+const callingArm =
+  `<ellipse cx="69" cy="130" rx="6" ry="10" fill="${BODY}" stroke="${BODY_DARK}" stroke-width="2.5" transform="rotate(18 69 130)"/>` +
+  `<g><animateTransform attributeName="transform" type="rotate" values="-22 146 118;18 146 118;-22 146 118" dur="0.5s" ${loop}/>` +
+  line('M146 118 Q158 100 160 82', 9, BODY_DARK) +
+  line('M146 118 Q158 100 160 82', 5, BODY) +
+  `</g>`
+
+/** A battery running low, blinking its last bar. */
+const battery =
+  `<g transform="translate(168 66)">` +
+  `<rect x="-16" y="-9" width="30" height="18" rx="4" fill="#fff" stroke="${INK}" stroke-width="2.2"/>` +
+  `<rect x="15" y="-4" width="4" height="8" rx="1.5" fill="${INK}"/>` +
+  `<rect x="-13" y="-6" width="7" height="12" rx="2" fill="#EF4444">` +
+  `<animate attributeName="opacity" values="1;.2;1" dur="1.2s" ${loop}/></rect>` +
+  `</g>`
+
+const sleepyEyes =
+  `<path d="M90 118 Q96 114 102 118 Q96 124 90 118 Z" fill="${INK}"/>` +
+  `<path d="M118 118 Q124 114 130 118 Q124 124 118 118 Z" fill="${INK}"/>` +
+  line('M88 114 L104 115', 2.2) +
+  line('M116 115 L132 114', 2.2)
+
 const LOOKS: Record<Mood, Look> = {
   idle: { bob: '0 0;0 -3;0 0', bobDur: 3, squash: '1 1;1.02 0.98;1 1', eyes: openEyes(), mouth: smile },
   sleeping: {
@@ -282,6 +342,31 @@ const LOOKS: Record<Mood, Look> = {
     eyes: openEyes(2, 0),
     mouth: line('M104 132 L116 132'),
     behind: gear(174, 88, 12, 3, 1) + gear(194, 112, 7, 2, -1),
+  },
+  testing: {
+    bob: '0 0;0 -2;0 0',
+    bobDur: 1.1,
+    eyes: openEyes(3, -1),
+    mouth: line('M105 132 Q110 135 115 132', 2.4),
+    behind: checklist,
+    front: flask,
+  },
+  asking: {
+    bob: '0 0;0 -6;0 0',
+    bobDur: 0.9,
+    squash: '1 1;0.97 1.03;1 1',
+    eyes: openEyes(0, -1),
+    mouth: ooh,
+    arms: callingArm,
+    front: calling,
+  },
+  tired: {
+    bob: '0 0;0 1.5;0 0',
+    bobDur: 3.2,
+    squash: '1 1;1.03 0.97;1 1',
+    eyes: sleepyEyes,
+    mouth: wavy,
+    front: battery + sweat,
   },
   delegating: {
     bob: '0 0;0 -2;0 0',
@@ -379,6 +464,9 @@ const FRAMES: Record<Mood, [string, string]> = {
   writing: ['    ,\n   / \\\n  ( •ᴗ•)P  /\n   ‿ ‿  __/', '    ,\n   / \\\n  ( •ᴗ•)P    /\n   ‿ ‿  ____/'],
   working: ['    ,\n   / \\\n  ( •_• ) *\n   ‿ ‿', '    ,\n   / \\\n  ( •_• ) +\n    ‿ ‿'],
   done: ['  *  ,   *\n   \\/ \\/\n  ( ^ᴗ^ )\n   ‿ ‿', '    ,\n * \\/ \\/ *\n  ( ^ᴗ^ )\n\n'],
+  testing: ['    ,\n   / \\     _\n  ( •_• ) |o|\n   ‿ ‿    |_|', '    ,       °\n   / \\     _\n  ( •_• ) |°|\n   ‿ ‿    |_|'],
+  asking: ['    ,    !\n   / \\  /\n  ( •o• )/\n   ‿ ‿', '    ,   !!\n   / \\   \\\n  ( •o• )/\n   ‿ ‿'],
+  tired: ['    ,   [▮  ]\n   / \\\n  ( ─﹏─ )\n   ‿ ‿', '    ,   [   ]\n   / \\\n  ( ─﹏─ )\n   ‿ ‿'],
   delegating: ['    ,\n   / \\\n  ( •ᴗ•)/  o\n   ‿ ‿', '    ,\n   / \\\n  ( •ᴗ•)/     o\n   ‿ ‿    '],
   party: ['  * ,  *\n * \\/ \\/ *\n  ( ^o^ )\n   ‿ ‿', '*   ,   *\n   \\/ \\/\n * ( ^o^ ) *\n   ‿ ‿'],
   oops: ['    ,   ;\n   / \\\n  ( •﹏• )\n   ‿ ‿', '    ,  ;\n   / \\\n  ( >﹏< )\n   ‿ ‿'],
