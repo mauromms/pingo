@@ -167,6 +167,74 @@ const sweat =
 
 const brows = line('M89 108 L101 104', 2.6) + line('M131 108 L119 104', 2.6)
 
+
+/** A little Pingo, standing on the ground at `x`: one of his helpers. */
+const miniDrop = (x: number, begin: number, scale = 0.24): string =>
+  `<g transform="translate(${x} 171)"><g>` +
+  `<animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" dur="0.9s" begin="${begin}s" ${loop}/>` +
+  `<g transform="scale(${scale}) translate(-110 -166)">` +
+  line('M110 50 L110 38', 6, '#3FA76A') +
+  `<path d="M110 40 C100 26 88 30 86 34 C92 42 104 42 110 40 Z" fill="${LEAF}"/>` +
+  `<ellipse cx="96" cy="165" rx="10" ry="5.5" fill="${BODY_DARK}"/><ellipse cx="124" cy="165" rx="10" ry="5.5" fill="${BODY_DARK}"/>` +
+  `<path d="M110 46 C97 68 70 94 70 124 A40 40 0 0 0 150 124 C150 94 123 68 110 46 Z" fill="${BODY}" stroke="${BODY_DARK}" stroke-width="6"/>` +
+  `<ellipse cx="97" cy="120" rx="7" ry="8.5" fill="${INK}"/><ellipse cx="123" cy="120" rx="7" ry="8.5" fill="${INK}"/>` +
+  line('M102 138 Q110 146 118 138', 5) +
+  `</g></g></g>`
+
+/** Up to three helpers at Pingo's left, and "+N" for the rest. */
+const helpersBy = (count: number): string => {
+  if (count <= 0) return ''
+  const shown = Math.min(3, count)
+  const drops = [22, 42, 62]
+    .slice(0, shown)
+    .map((x, i) => miniDrop(x, i * 0.3))
+    .join('')
+
+  return (
+    drops +
+    (count > 3
+      ? `<text x="18" y="140" font-family="sans-serif" font-weight="700" font-size="13" fill="${BODY_DARK}">+${count - 3}</text>`
+      : '')
+  )
+}
+
+const CONFETTI = [GOLD, PINK, SKY, LEAF, BODY]
+const confetti = Array.from({ length: 14 }, (_, i) => {
+  const x = 18 + ((i * 53) % 186)
+  const color = CONFETTI[i % CONFETTI.length]
+  const dur = (1.6 + ((i * 7) % 9) / 10).toFixed(1)
+  const begin = ((i * 0.23) % 1.6).toFixed(2)
+
+  return (
+    `<rect x="-3" y="-1.6" width="6" height="3.2" rx="1" fill="${color}">` +
+    `<animateTransform attributeName="transform" type="translate" values="${x} -8;${x + (i % 2 === 0 ? 10 : -10)} 186" dur="${dur}s" begin="${begin}s" ${loop}/>` +
+    `<animate attributeName="opacity" values="1;1;0" keyTimes="0;0.8;1" dur="${dur}s" begin="${begin}s" ${loop}/>` +
+    `</rect>`
+  )
+}).join('')
+
+const partyHat =
+  `<g transform="rotate(-14 110 40)">` +
+  `<path d="M96 52 L110 14 L124 52 Z" fill="${PINK}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` +
+  line('M100 42 L120 42', 2.4, GOLD) +
+  line('M104 30 L116 30', 2.4, SKY) +
+  `<circle cx="110" cy="13" r="4.5" fill="${GOLD}" stroke="${INK}" stroke-width="1.6"/>` +
+  `</g>`
+
+const wavingArm =
+  `<ellipse cx="69" cy="130" rx="6" ry="10" fill="${BODY}" stroke="${BODY_DARK}" stroke-width="2.5" transform="rotate(18 69 130)"/>` +
+  `<g><animateTransform attributeName="transform" type="rotate" values="-12 146 120;14 146 120;-12 146 120" dur="0.8s" ${loop}/>` +
+  line('M146 120 Q160 108 164 92', 9, BODY_DARK) +
+  line('M146 120 Q160 108 164 92', 5, BODY) +
+  `</g>`
+
+/** A helper hopping off to the right, again and again. */
+const sentOff =
+  `<g><animateTransform attributeName="transform" type="translate" values="0 0;22 -14;44 0;44 0" keyTimes="0;0.35;0.7;1" dur="1.8s" ${loop}/>` +
+  `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.7;1" dur="1.8s" ${loop}/>` +
+  miniDrop(160, 0, 0.26) +
+  `</g>`
+
 const LOOKS: Record<Mood, Look> = {
   idle: { bob: '0 0;0 -3;0 0', bobDur: 3, squash: '1 1;1.02 0.98;1 1', eyes: openEyes(), mouth: smile },
   sleeping: {
@@ -215,6 +283,24 @@ const LOOKS: Record<Mood, Look> = {
     mouth: line('M104 132 L116 132'),
     behind: gear(174, 88, 12, 3, 1) + gear(194, 112, 7, 2, -1),
   },
+  delegating: {
+    bob: '0 0;0 -2;0 0',
+    bobDur: 1.2,
+    eyes: openEyes(3, 0),
+    mouth: smile,
+    arms: wavingArm,
+    front: sentOff,
+  },
+  party: {
+    bob: '0 0;0 -18;0 0;0 -18;0 0',
+    bobDur: 1.1,
+    squash: '1 1;0.95 1.06;1.06 0.94;0.95 1.06;1 1',
+    eyes: happyEyes,
+    mouth: grin,
+    arms: raisedArms,
+    held: partyHat,
+    front: confetti,
+  },
   done: {
     bob: '0 0;0 -24;0 0;0 -8;0 0;0 0',
     bobDur: 1.6,
@@ -246,7 +332,7 @@ export const mascotSize = (size: number): { width: number; height: number } => (
 })
 
 /** The picture of Pingo in a mood: a whole SVG document, animated by itself. */
-export const mascotSvg = (mood: Mood, size = 220): string => {
+export const mascotSvg = (mood: Mood, size = 220, helpers = 0): string => {
   const look = LOOKS[mood]
   const squash = look.squash ?? '1 1;1 1'
 
@@ -255,6 +341,7 @@ export const mascotSvg = (mood: Mood, size = 220): string => {
     `<ellipse cx="110" cy="172" rx="36" ry="5" fill="#000" opacity="0.14">` +
     `<animate attributeName="rx" values="36;32;36" dur="${look.bobDur}s" ${loop}/></ellipse>` +
     (look.behind ?? '') +
+    helpersBy(helpers) +
     `<g><animateTransform attributeName="transform" type="translate" values="${look.bob}" dur="${look.bobDur}s" ${loop}/>` +
     `<g transform="translate(110 166)"><g>` +
     `<animateTransform attributeName="transform" type="scale" values="${squash}" dur="${look.bobDur}s" ${loop}/>` +
@@ -292,6 +379,8 @@ const FRAMES: Record<Mood, [string, string]> = {
   writing: ['    ,\n   / \\\n  ( •ᴗ•)P  /\n   ‿ ‿  __/', '    ,\n   / \\\n  ( •ᴗ•)P    /\n   ‿ ‿  ____/'],
   working: ['    ,\n   / \\\n  ( •_• ) *\n   ‿ ‿', '    ,\n   / \\\n  ( •_• ) +\n    ‿ ‿'],
   done: ['  *  ,   *\n   \\/ \\/\n  ( ^ᴗ^ )\n   ‿ ‿', '    ,\n * \\/ \\/ *\n  ( ^ᴗ^ )\n\n'],
+  delegating: ['    ,\n   / \\\n  ( •ᴗ•)/  o\n   ‿ ‿', '    ,\n   / \\\n  ( •ᴗ•)/     o\n   ‿ ‿    '],
+  party: ['  * ,  *\n * \\/ \\/ *\n  ( ^o^ )\n   ‿ ‿', '*   ,   *\n   \\/ \\/\n * ( ^o^ ) *\n   ‿ ‿'],
   oops: ['    ,   ;\n   / \\\n  ( •﹏• )\n   ‿ ‿', '    ,  ;\n   / \\\n  ( >﹏< )\n   ‿ ‿'],
 }
 
