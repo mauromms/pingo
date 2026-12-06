@@ -1,7 +1,8 @@
 // Pingo: a little ink drop with a sprout on its head. One self-animating SVG
 // per mood (SMIL, no script), and a few text frames for the terminal.
 
-import type { Mood } from '../types'
+import type { Hat, Mood } from '../types'
+import { hatSvg, hatText } from './outfit'
 
 const INK = '#2B2350'
 const BODY = '#8B7CF6'
@@ -417,9 +418,17 @@ export const mascotSize = (size: number): { width: number; height: number } => (
 })
 
 /** The picture of Pingo in a mood: a whole SVG document, animated by itself. */
-export const mascotSvg = (mood: Mood, size = 220, helpers = 0): string => {
+export const mascotSvg = (mood: Mood, size = 220, helpers = 0, hat?: Hat): string => {
   const look = LOOKS[mood]
   const squash = look.squash ?? '1 1;1 1'
+  const worn = hatSvg(hat)
+  // The sprout, swaying.
+  const sprout =
+    `<g><animateTransform attributeName="transform" type="rotate" values="-7 110 48;7 110 48;-7 110 48" dur="2.8s" ${loop}/>` +
+    line('M110 50 L110 36', 3, '#3FA76A') +
+    `<path d="M110 37 C102 24 91 27 87 31 C93 40 104 40 110 37 Z" fill="${LEAF}" stroke="#3FA76A" stroke-width="2" stroke-linejoin="round"/>` +
+    `<path d="M110 37 C116 27 125 28 129 31 C124 39 115 40 110 37 Z" fill="${LEAF}" stroke="#3FA76A" stroke-width="2" stroke-linejoin="round"/>` +
+    `</g>`
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 190" width="${size}" height="${Math.round((size * 190) / 220)}">` +
@@ -431,12 +440,7 @@ export const mascotSvg = (mood: Mood, size = 220, helpers = 0): string => {
     `<g transform="translate(110 166)"><g>` +
     `<animateTransform attributeName="transform" type="scale" values="${squash}" dur="${look.bobDur}s" ${loop}/>` +
     `<g transform="translate(-110 -166)">` +
-    // The sprout, swaying.
-    `<g><animateTransform attributeName="transform" type="rotate" values="-7 110 48;7 110 48;-7 110 48" dur="2.8s" ${loop}/>` +
-    line('M110 50 L110 36', 3, '#3FA76A') +
-    `<path d="M110 37 C102 24 91 27 87 31 C93 40 104 40 110 37 Z" fill="${LEAF}" stroke="#3FA76A" stroke-width="2" stroke-linejoin="round"/>` +
-    `<path d="M110 37 C116 27 125 28 129 31 C124 39 115 40 110 37 Z" fill="${LEAF}" stroke="#3FA76A" stroke-width="2" stroke-linejoin="round"/>` +
-    `</g>` +
+    (worn.sprout === 'behind' ? sprout : '') +
     // Feet, then the drop itself.
     `<ellipse cx="96" cy="165" rx="10" ry="5.5" fill="${BODY_DARK}"/>` +
     `<ellipse cx="124" cy="165" rx="10" ry="5.5" fill="${BODY_DARK}"/>` +
@@ -448,6 +452,8 @@ export const mascotSvg = (mood: Mood, size = 220, helpers = 0): string => {
     look.mouth +
     (look.arms ?? restingArms) +
     (look.held ?? '') +
+    worn.svg +
+    (worn.sprout === 'over' ? sprout : '') +
     `</g></g></g></g>` +
     (look.front ?? '') +
     `</svg>`
@@ -472,4 +478,5 @@ const FRAMES: Record<Mood, [string, string]> = {
   oops: ['    ,   ;\n   / \\\n  ( •﹏• )\n   ‿ ‿', '    ,  ;\n   / \\\n  ( >﹏< )\n   ‿ ‿'],
 }
 
-export const mascotText = (mood: Mood, frame: number): string => FRAMES[mood][frame % 2] ?? FRAMES[mood][0]
+export const mascotText = (mood: Mood, frame: number, hat?: Hat): string =>
+  hatText(FRAMES[mood][frame % 2] ?? FRAMES[mood][0], hat)

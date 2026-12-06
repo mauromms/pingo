@@ -3,6 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { alertsOf, freshAlerts } from './alerts'
 import { checkOf, checkSays, outcomeOf } from './checks'
 import { fitPath, syncLine, syncOf, tipOf, topOf } from './project'
+import { mascotSvg, mascotText } from './mascot'
+import { choiceOf, festiveOf, hatOf, hatText } from './outfit'
 import { greetingOf, moodOf, saysOf } from './scene'
 import { NO_STATS, milestoneOf, summaryText } from './summary'
 
@@ -112,4 +114,43 @@ test('Pingo’s words: moods, greetings, milestones', () => {
   expect(summaryText(NO_STATS, { mood: 'idle', detail: '', reads: 0, searches: 0, writes: 0 })).toMatch(
     /ainda não tem o que resumir/,
   )
+})
+
+test('hats: the names people use, the dates, the moods', () => {
+  expect(choiceOf('coroa')).toBe('coroa')
+  expect(choiceOf('Chapéu de Palha')).toBe('palha')
+  expect(choiceOf('o gorro de lã')).toBe('gorro')
+  expect(choiceOf('Papai Noel')).toBe('noel')
+  expect(choiceOf('laço')).toBe('laco')
+  expect(choiceOf('boné')).toBe('bone')
+  expect(choiceOf('automático')).toBe('auto')
+  expect(choiceOf('sem')).toBe('nenhum')
+  expect(choiceOf('sombrero')).toBeUndefined()
+
+  expect(festiveOf(12, 6)).toBe('noel')
+  expect(festiveOf(12, 25)).toBe('noel')
+  expect(festiveOf(12, 28)).toBeUndefined()
+  expect(festiveOf(12, 31)).toBe('cartola')
+  expect(festiveOf(1, 1)).toBe('cartola')
+  expect(festiveOf(10, 31)).toBe('bruxa')
+  expect(festiveOf(6, 24)).toBe('palha')
+  expect(festiveOf(3, 10)).toBeUndefined()
+
+  expect(hatOf({ choice: 'auto', festive: 'noel' }, 'idle')).toBe('noel')
+  expect(hatOf({ choice: 'auto' }, 'idle')).toBeUndefined()
+  expect(hatOf({ choice: 'coroa', festive: 'noel' }, 'reading')).toBe('coroa')
+  expect(hatOf({ choice: 'coroa' }, 'sleeping')).toBe('touca')
+  expect(hatOf({ choice: 'coroa' }, 'party')).toBeUndefined()
+  expect(hatOf({ choice: 'nenhum', festive: 'noel' }, 'sleeping')).toBeUndefined()
+
+  // The sprout hides under a Santa hat and pokes out of a straw hat.
+  const leaf = 'M110 37 C102 24'
+
+  expect(mascotSvg('idle').includes(leaf)).toBe(true)
+  expect(mascotSvg('idle', 220, 0, 'noel').includes(leaf)).toBe(false)
+  expect(mascotSvg('idle', 220, 0, 'palha').indexOf(leaf)).toBeGreaterThan(mascotSvg('idle', 220, 0, 'palha').indexOf('#F2C76B'))
+
+  // In text, the hat takes the sprout's line and keeps what was beside it.
+  expect(mascotText('idle', 0, 'coroa').split('\n')[0]).toBe('   ♔')
+  expect(hatText('    ,      z\n   / \\', 'cartola').split('\n')[0]).toBe('   _█_     z')
 })

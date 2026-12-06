@@ -377,3 +377,74 @@ test('/pingo resumo sums up the session', async ($, on) => {
   expect(alts.find(one => one.startsWith('Sessão:'))).toMatch(/1 commit/)
   await ui.unmount()
 })
+
+test('Pingo wears the hat of the date, a nightcap to doze, and the one picked with /pingo chapéu', async ($, on) => {
+  const kept = new Map<string, unknown>()
+
+  on('command.register', () => ({ value: { command: 'pingo' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: Date.parse('2026-12-06T12:00:00') }))
+  on('command.run', () => ({ text: '' }))
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => (kept.set(e.key, e.value), { value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const altOf = async (surface: 'desktop' | 'mobile') => {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const alt = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt)).find(one => one.startsWith('Pingo'))
+
+    await ui.unmount()
+
+    return alt
+  }
+
+  // December: a Santa hat, with nothing picked.
+  expect(await altOf('desktop')).toMatch(/^Pingo, o mascote, de gorro de Papai Noel:/)
+
+  const listed = await $.command.run({ command: 'pingo', args: 'chapéu' } as never)
+
+  expect(listed.text).toMatch(/gorro de Papai Noel 🎅, para a data/)
+  expect(listed.text).toMatch(/👑 coroa/)
+
+  const picked = await $.command.run({ command: 'pingo', args: 'chapeu Coroa' } as never)
+
+  expect(picked.text).toBe('Pingo agora está de coroa 👑')
+  expect(kept.get('hat')).toBe('coroa')
+  for (const surface of ['desktop', 'mobile'] as const) {
+    expect(await altOf(surface)).toMatch(/^Pingo, o mascote, de coroa:/)
+  }
+
+  const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await terminal.find({ type: 'Text', text: /♔/ })).toBeDefined()
+  await terminal.unmount()
+
+  const unknown = await $.command.run({ command: 'pingo', args: 'chapéu sombrero' } as never)
+
+  expect(unknown.text).toMatch(/não conhece o chapéu "sombrero"/)
+
+  const none = await $.command.run({ command: 'pingo', args: 'chapéu nenhum' } as never)
+
+  expect(none.text).toBe('Pingo tirou o chapéu. 💧')
+  expect(await altOf('desktop')).toMatch(/^Pingo, o mascote: /)
+})
+
+test('a hat picked in an earlier session is still on', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'pingo' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.now', () => ({ value: Date.parse('2026-03-10T12:00:00') }))
+  on('store.get', (_, e) => ({ value: e.key === 'hat' ? 'gorro' : undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const alt = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt)).find(one => one.startsWith('Pingo'))
+
+  expect(alt).toMatch(/^Pingo, o mascote, de gorro de lã:/)
+  await ui.unmount()
+})

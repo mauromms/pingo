@@ -4,7 +4,7 @@
 
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { Helpers, Project, Scene, Stats, Usage } from '../types'
+import type { Helpers, Outfit, Project, Scene, Stats, Usage } from '../types'
 
 import { ALERT_ASKS, alertsOf } from './alerts'
 import { short } from './card'
@@ -19,6 +19,7 @@ import {
   since,
 } from './helpers'
 import { mascotSize, mascotSvg, mascotText } from './mascot'
+import { hatOf, wearing } from './outfit'
 import { ASKS, projectAlt, projectRows, projectSize, projectSvg, tipOf } from './project'
 import { saysOf } from './scene'
 import { hasStats, summaryAlt, summarySize, summarySvg, tilesOf } from './summary'
@@ -33,6 +34,7 @@ export type PaneData = {
   project: Project
   stats: Stats
   usage: Usage
+  outfit: Outfit
   frame: number
 }
 
@@ -45,6 +47,7 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
     now.mood === 'idle' && busy > 0
       ? `Pingo está de olho em ${busy} ${busy === 1 ? 'tarefa' : 'tarefas'} em segundo plano.`
       : saysOf(now)
+  const hat = hatOf(data.outfit, now.mood)
   const isSmall = e.props.placement === 'widget'
   const rows = usageRows(measured)
   const alerts = alertsOf(measured)
@@ -60,7 +63,7 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
     return (
       <Box flexDirection="column">
         <Text color="magenta">
-          {mascotText(now.mood, tick)}
+          {mascotText(now.mood, tick, hat)}
           {busy > 0 ? `   ${'o'.repeat(Math.min(3, busy))}` : ''}
         </Text>
         <Text weight="semibold">{says}</Text>
@@ -174,8 +177,8 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
         </Text>
       </Box>
       <Svg
-        source={mascotSvg(now.mood, pingoWidth, busy)}
-        alt={`Pingo, o mascote: ${says}`}
+        source={mascotSvg(now.mood, pingoWidth, busy, hat)}
+        alt={`Pingo, o mascote${wearing(hat)}: ${says}`}
         width={pingo.width}
         height={pingo.height}
         isInteractive
