@@ -2,7 +2,7 @@
 
 Pingo é uma gotinha de tinta com um broto na cabeça que mora num painel ao lado do chat do Claude Code. Ele reage ao que o Claude está fazendo, mostra em que pé está o seu projeto e quanto ainda resta do seu uso de tokens.
 
-<p align="center"><img src="docs/preview.png" alt="O painel do Pingo no tema claro e no escuro: o mascote, as tarefas em segundo plano, o cartão do projeto e o uso de tokens" width="640"></p>
+<p align="center"><img src="docs/preview.png" alt="O painel do Pingo no tema claro e no escuro: o mascote, as tarefas em segundo plano, o uso de tokens, o cartão do projeto e o resumo da sessão" width="640"></p>
 
 ## O que ele faz
 
@@ -45,7 +45,7 @@ Para escolher um chapéu, use `/pingo chapéu <nome>`: `noel`, `cartola`, `bruxa
 
 **O Pingo e o balão de fala** dizem o que está acontecendo agora, em português simples.
 
-**Contadores**: quantos arquivos foram lidos, buscas feitas e arquivos escritos nesta sessão (os dos subagentes também contam).
+O painel diz cada coisa uma vez só, e só o que ajuda a decidir o próximo passo: um número que ainda está em zero não ocupa espaço.
 
 **Alertas** (só quando algo está acabando):
 
@@ -56,23 +56,24 @@ Cada alerta aparece uma vez como aviso rápido e, no fim da resposta, no balão 
 
 **Em segundo plano**: comandos, subagentes e monitores que estão rodando, cada um com há quanto tempo começou. Quando terminam, saem da lista e entram na contagem de concluídas (ou de falhas). Enquanto houver tarefas rodando, mini-Pingos ficam ao lado dele. Cada subagente em execução aparece como um mini-Pingo com o nome da tarefa e o que ele está fazendo naquele momento ("lendo pane.tsx", "pesquisando…"), tanto no app quanto no terminal. O cartão só aparece depois que alguma tarefa começa.
 
+**Uso de tokens**, uma barra para cada medida, com o que ainda resta:
+
+- **Contexto**: quanto da conversa atual ainda cabe na janela do modelo ("100k de 200k usados").
+- **Limite de 5 horas** e **limite semanal**: quanto resta do seu plano e quando renova (só em assinaturas do Claude).
+
 **Projeto** (quando a pasta é um repositório git):
 
 - a branch atual;
 - quantas linhas foram somadas (verde) e removidas (vermelho), e em quantos arquivos: na branch inteira, comparada com a principal, ou só o que ainda não tem commit, quando você está na principal;
 - se ainda há arquivos sem commit;
 - como a branch está em relação ao remoto: commits **para enviar (↑)** e **novos no remoto (↓)**, desde o último fetch, ou se ela ainda não foi enviada;
-- os **3 arquivos mais alterados**;
-- uma **dica 💡** do próximo passo, quando faz sentido: fazer um commit quando há muita coisa acumulada, criar uma branch quando você está mexendo direto na principal, atualizar quando o remoto tem novidades, fazer o push quando há commits parados, abrir um PR quando está tudo enviado.
+- uma **dica 💡** do próximo passo, só quando há motivo: fazer um commit quando há muita coisa acumulada (500 linhas ou mais), criar uma branch quando você está mexendo direto na principal, atualizar quando o remoto tem novidades, fazer o push quando há commits parados, abrir um PR quando está tudo enviado.
 
 Junto da dica vem um botão (**Pedir um commit**, **Pedir um PR**, **Pedir uma branch nova**, **Pedir um push** ou **Pedir para atualizar**). Ele só escreve o pedido no campo de mensagem: nada acontece até você revisar e enviar.
 
-**Uso de tokens**:
+**Sessão** (no app, depois da primeira resposta): há quanto tempo a sessão está aberta e o que ela já fez: arquivos lidos e escritos, buscas na web, commits, pushes, PRs e testes (os dos subagentes também contam). Só aparece o que já aconteceu. O resumo completo, em texto, sai com `/pingo resumo`.
 
-- **Contexto**: quanto da conversa atual ainda cabe na janela do modelo.
-- **Limite de 5 horas** e **limite semanal**: quanto resta do seu plano e quando renova (só em assinaturas do Claude).
-
-**Sessão** (depois da primeira resposta): há quanto tempo a sessão está aberta, quantas respostas, arquivos lidos e escritos, commits (e PRs ou pushes) e quantos testes e builds passaram ou falharam. O mesmo resumo, em texto, sai com `/pingo resumo`.
+No terminal o painel é o mesmo, em texto e mais enxuto: cada medida de uso ocupa uma linha (o nome, a barra, o que resta e quando renova), e o resumo da sessão fica no `/pingo resumo`.
 
 ## Status line
 

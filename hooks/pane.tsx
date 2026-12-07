@@ -1,5 +1,5 @@
-// Pingo's pane: the mascot and his balloon, the counters, the alerts, and
-// the cards under him. Drawn as SVG cards where the surface draws them, and
+// Pingo's pane: the mascot and his balloon, the alerts, and the cards under
+// him, each thing said once. Drawn as SVG cards where the surface draws them, and
 // as text rows on the terminal.
 
 import type { EngineInterface, RenderInput } from 'claude-code'
@@ -17,15 +17,14 @@ import {
   helpersSize,
   helpersSvg,
   miniText,
-  runningWords,
   since,
 } from './helpers'
 import { mascotSize, mascotSvg, mascotText } from './mascot'
 import { hatOf, wearing } from './outfit'
 import { ASKS, projectAlt, projectRows, projectSize, projectSvg, tipOf } from './project'
 import { saysOf } from './scene'
-import { hasStats, summaryAlt, summarySize, summarySvg, tilesOf } from './summary'
-import { bar, levelKey, usageAlt, usageRows, usageSize, usageSvg } from './usage'
+import { hasTiles, summaryAlt, summarySize, summarySvg } from './summary'
+import { levelKey, usageAlt, usageLines, usageRows, usageSize, usageSvg } from './usage'
 
 const ALERT_COLORS = { mid: '#F5A524', low: '#E5484D' } as const
 // On the terminal every run names a theme key: text left to the terminal's own
@@ -62,8 +61,9 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
 
   if (e.surface === 'terminal' || !('Svg' in table)) {
     const tick = data.frame
-    const width = Math.max(8, Math.min(28, e.props.bodyColumns - 2))
     const ended = endedWords(work)
+    const meters = usageLines(rows, e.props.bodyColumns - 2)
+    const labelWidth = Math.max(0, ...projectRows(repo).map(row => row.label.length))
 
     return (
       <Box flexDirection="column">
@@ -72,9 +72,6 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
           {busy > 0 ? `   ${'o'.repeat(Math.min(3, busy))}` : ''}
         </Text>
         <Text color="text" weight="semibold">{says}</Text>
-        <Text dimColor>
-          lidos {now.reads} · buscas {now.searches} · escritos {now.writes}
-        </Text>
         {alerts.map(alert => (
           <Box flexDirection="column" marginTop={1}>
             <Text color={ALERT_KEYS[alert.level]}>{`⚠ ${alert.text}`}</Text>
@@ -90,10 +87,7 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
         ))}
         {hasHelpers(work) && (
           <Box flexDirection="column" marginTop={1}>
-            <Text color="text">
-              <Text weight="semibold">Em segundo plano</Text>
-              {busy > 0 && <Text color="magenta"> · {runningWords(work)}</Text>}
-            </Text>
+            <Text color="text" weight="semibold">Em segundo plano</Text>
             {work.running.slice(0, 5).map(one =>
               one.kind === 'agent' ? (
                 // A subagent at work is a mini-Pingo, with what it is at.
@@ -121,6 +115,24 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
             {ended !== undefined && <Text dimColor>{`  ${ended}`}</Text>}
           </Box>
         )}
+        <Box flexDirection="column" marginTop={1}>
+          <Text color="text" weight="semibold">Uso de tokens</Text>
+          {rows.length === 0 && <Text dimColor>{'  Aparece depois da primeira resposta.'}</Text>}
+          {meters.lines.map(line => (
+            // One line a meter: the name, the bar, what is left, and when it renews.
+            <Box flexDirection="column">
+              <Text color="text">
+                {`  ${line.name}`}
+                <Text color={levelKey(line.used)}>{line.bar}</Text>{' '}
+                <Text color={levelKey(line.used)} weight="semibold">{line.value}</Text>
+                {line.note !== undefined && !meters.isNoteUnder && <Text dimColor>{` · ${line.note}`}</Text>}
+              </Text>
+              {line.note !== undefined && meters.isNoteUnder && (
+                <Text dimColor>{`  ${''.padEnd(line.name.length)}${line.note}`}</Text>
+              )}
+            </Box>
+          ))}
+        </Box>
         {repo.isRepo && (
           <Box flexDirection="column" marginTop={1}>
             <Text color="text" weight="semibold">Projeto</Text>
@@ -128,10 +140,14 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
               <Box flexDirection="column">
                 <Text color="text">
                   {'  '}
-                  <Text dimColor>{row.label}</Text>{' '}
+                  {row.label === '✓' ? (
+                    <Text color="success">{row.label.padEnd(labelWidth)}</Text>
+                  ) : (
+                    <Text dimColor>{row.label.padEnd(labelWidth)}</Text>
+                  )}{' '}
                   <Text color={row.label === 'Alterações' ? 'success' : 'text'}>{row.value}</Text>
                 </Text>
-                {row.dim !== undefined && <Text dimColor>{`  ${row.dim}`}</Text>}
+                {row.dim !== undefined && <Text dimColor>{`  ${''.padEnd(labelWidth)} ${row.dim}`}</Text>}
               </Box>
             ))}
             {tip !== undefined && <Text color="warning">{`  💡 ${tip.text}`}</Text>}
@@ -140,32 +156,6 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
                 <Button key={`ask-${tip?.ask}`} variant="primary" label={ask.label} onPress={() => fill(ask.text)} />
               </Box>
             )}
-          </Box>
-        )}
-        <Box flexDirection="column" marginTop={1}>
-          <Text color="text" weight="semibold">Uso de tokens</Text>
-          {rows.length === 0 && <Text dimColor>Aparece depois da primeira resposta.</Text>}
-          {rows.map(row => (
-            <Box flexDirection="column" marginTop={1}>
-              <Text color="text">
-                <Text weight="semibold">{row.label}</Text>{' '}
-                <Text color={levelKey(row.used)}>{row.value}</Text>
-              </Text>
-              <Text color={levelKey(row.used)}>{bar(row.free, width)}</Text>
-              <Text dimColor>
-                {[row.caption, row.note].filter(one => one !== undefined).join(' · ')}
-              </Text>
-            </Box>
-          ))}
-        </Box>
-        {hasStats(sums) && (
-          <Box flexDirection="column" marginTop={1}>
-            <Text color="text" weight="semibold">Sessão</Text>
-            <Text dimColor>
-              {`  ${tilesOf(sums, now)
-                .map(tile => `${tile.value} ${tile.label}`)
-                .join(' · ')}`}
-            </Text>
           </Box>
         )}
       </Box>
@@ -180,16 +170,9 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
   const pingoWidth = isSmall ? 120 : Math.min(300, Math.round(across * 0.62))
   const pingo = mascotSize(pingoWidth)
   const card = usageSize(rows, cardWidth)
-  const chip = (icon: string, count: number, one: string, many: string) => (
-    <Box borderStyle="round" borderColor="#8B7CF6" paddingX={1}>
-      <Text size="caption" tabular>
-        {icon} {count} {count === 1 ? one : many}
-      </Text>
-    </Box>
-  )
   const helpersCard = helpersSize(work, cardWidth)
   const projectCard = projectSize(repo, cardWidth)
-  const summaryCard = summarySize(cardWidth)
+  const summaryCard = summarySize(sums, now, cardWidth)
 
   return (
     <Box flexDirection="column" alignItems="center" gap={1} paddingY={1}>
@@ -205,13 +188,6 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
         height={pingo.height}
         isInteractive
       />
-      {!isSmall && (
-        <Box flexDirection="row" gap={1} flexWrap="wrap" justifyContent="center">
-          {chip('📖', now.reads, 'lido', 'lidos')}
-          {chip('🔎', now.searches, 'busca', 'buscas')}
-          {chip('✏️', now.writes, 'escrito', 'escritos')}
-        </Box>
-      )}
       {alerts.map(alert => (
         <Box
           flexDirection="column"
@@ -243,6 +219,15 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
           isInteractive
         />
       )}
+      {!isSmall && (
+        <Svg
+          source={usageSvg(rows, cardWidth)}
+          alt={usageAlt(rows)}
+          width={card.width}
+          height={card.height}
+          isInteractive
+        />
+      )}
       {!isSmall && repo.isRepo && (
         <Svg
           source={projectSvg(repo, cardWidth)}
@@ -253,28 +238,10 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
         />
       )}
       {!isSmall && repo.isRepo && ask !== undefined && (
-        <Box flexDirection="column" alignItems="center" gap={0}>
-          <Button
-            key={`ask-${tip?.ask}`}
-            variant="secondary"
-            label={ask.label}
-            onPress={() => fill(ask.text)}
-          />
-          <Text size="caption" dimColor>
-            Escreve o pedido no campo de mensagem. Você revisa e envia.
-          </Text>
-        </Box>
+        // The button only writes the request in the prompt box: the person sends it.
+        <Button key={`ask-${tip?.ask}`} variant="secondary" label={ask.label} onPress={() => fill(ask.text)} />
       )}
-      {!isSmall && (
-        <Svg
-          source={usageSvg(rows, cardWidth)}
-          alt={usageAlt(rows)}
-          width={card.width}
-          height={card.height}
-          isInteractive
-        />
-      )}
-      {!isSmall && hasStats(sums) && (
+      {!isSmall && hasTiles(sums, now) && (
         <Svg
           source={summarySvg(sums, now, cardWidth)}
           alt={summaryAlt(sums, now)}

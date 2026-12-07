@@ -4,7 +4,7 @@
 
 import type { EngineInterface, VcsDiffFile } from 'claude-code'
 
-import type { Change, Project, TopFile } from '../types'
+import type { Change, Project } from '../types'
 import {
   HEAD,
   PAD,
@@ -27,14 +27,6 @@ const changeOf = (files: readonly VcsDiffFile[]): Change => ({
   added: files.reduce((sum, one) => sum + one.added, 0),
   removed: files.reduce((sum, one) => sum + one.removed, 0),
 })
-
-/** The three files that changed the most, by lines added and removed. */
-export const topOf = (files: readonly VcsDiffFile[], most = 3): TopFile[] =>
-  files
-    .filter(one => one.added + one.removed > 0)
-    .map(one => ({ path: one.path, added: one.added, removed: one.removed }))
-    .sort((a, b) => b.added + b.removed - (a.added + a.removed) || a.path.localeCompare(b.path))
-    .slice(0, most)
 
 /** "2\t5", git's `--left-right --count` of upstream...HEAD: behind, then ahead. */
 export const syncOf = (stdout: string): { behind: number; ahead: number } | undefined => {
@@ -88,10 +80,6 @@ export async function lookAtProject($: EngineInterface, cwd: string): Promise<Pr
     isOnDefault || copy.defaultBranch === null ? Promise.resolve(undefined) : diff('default'),
     copy.vcs === 'git' && copy.branch !== null ? syncWith($, copy.root) : Promise.resolve({}),
   ])
-  // The top files follow the card's headline: the branch's, else the open work's.
-  const headlineFiles = branchFiles !== undefined && branchFiles.length > 0 ? branchFiles : openFiles
-  const top = headlineFiles === undefined ? [] : topOf(headlineFiles)
-
   return {
     isRepo: true,
     branch: copy.branch ?? undefined,
@@ -99,7 +87,6 @@ export async function lookAtProject($: EngineInterface, cwd: string): Promise<Pr
     open: openFiles === undefined ? undefined : changeOf(openFiles),
     onBranch: branchFiles === undefined ? undefined : changeOf(branchFiles),
     ...sync,
-    ...(top.length === 0 ? {} : { top }),
   }
 }
 
@@ -177,8 +164,8 @@ export const tipOf = (project: Project): Tip | undefined => {
   if (open === 0 && (project.onBranch?.files ?? 0) > 0) {
     return { text: 'Esta branch está pronta para virar um pull request.', ask: 'pr' }
   }
-  if (open > 0) return { text: 'Quando chegar num bom ponto, vale fazer um commit.', ask: 'commit' }
 
+  // A little open work earns no tip: the card already says how much there is.
   return undefined
 }
 
@@ -228,20 +215,6 @@ export const syncLine = (project: Project): string | undefined => {
   return parts.join(' · ')
 }
 
-const baseName = (path: string): string => path.split('/').pop() ?? path
-
-/** "src/a/deep/file.ts" fitted to `most` characters, its name kept whole. */
-export const fitPath = (path: string, most = 30): string => {
-  if (path.length <= most) return path
-  const name = baseName(path)
-
-  return name.length + 2 >= most ? short(name, most) : `…/${name}`
-}
-
-const TOP_ROW = 17
-const topHeight = (project: Project): number =>
-  project.top === undefined || project.top.length === 0 ? 0 : 22 + project.top.length * TOP_ROW
-
 const TIP_CHARS = 44
 
 const bodyHeight = (project: Project): number => {
@@ -253,9 +226,8 @@ const bodyHeight = (project: Project): number => {
     (headline(project).change.files === 0 ? 34 : 76) +
     (openLine(project) === undefined ? 0 : 22) +
     (syncLine(project) === undefined ? 0 : 22) +
-    topHeight(project) +
-    (tip === undefined ? 0 : 18 + tipLines * 15) +
-    6
+    // The tip's box wants air under it; a last row of text already has some.
+    (tip === undefined ? -4 : 18 + tipLines * 15 + 6)
   )
 }
 
@@ -314,20 +286,6 @@ export const projectSvg = (project: Project, width = W): string => {
     y += 22
   }
 
-  if (project.top !== undefined && project.top.length > 0) {
-    body += `<text x="${PAD}" y="${y + 8}" class="s small" font-weight="700">Mais alterados</text>`
-    y += 22
-    for (const one of project.top) {
-      const minus = `−${grouped(one.removed)}`
-
-      body +=
-        `<text x="${PAD}" y="${y + 4}" class="t small">${escape(fitPath(one.path, 30))}</text>` +
-        `<text x="${W - PAD}" y="${y + 4}" text-anchor="end" class="small vl">${escape(minus)}</text>` +
-        `<text x="${W - PAD - minus.length * 7 - 6}" y="${y + 4}" text-anchor="end" class="small vg">+${escape(grouped(one.added))}</text>`
-      y += TOP_ROW
-    }
-  }
-
   const tip = tipOf(project)
 
   if (tip !== undefined) {
@@ -368,13 +326,6 @@ export const projectAlt = (project: Project): string => {
 
   if (open !== undefined) parts.push(open.text)
   if (sync !== undefined) parts.push(sync)
-  if (project.top !== undefined && project.top.length > 0) {
-    parts.push(
-      `mais alterados: ${project.top
-        .map(one => `${one.path} (+${grouped(one.added)} −${grouped(one.removed)})`)
-        .join(', ')}`,
-    )
-  }
   if (tip !== undefined) parts.push(`dica: ${tip.text}`)
 
   return parts.join('; ')
@@ -392,22 +343,27 @@ export const projectRows = (project: Project): { label: string; value: string; d
       : {
           label: 'Alterações',
           value: `+${grouped(change.added)} −${grouped(change.removed)}`,
-          dim: `${files(change.files)} · ${caption}`,
+          // Short, so the row keeps to one line in a narrow pane.
+          dim: `${files(change.files)} · ${caption.startsWith('nesta branch') ? `desde a ${project.defaultBranch ?? 'principal'}` : caption}`,
         },
   )
   const open = openLine(project)
 
-  if (open !== undefined) rows.push({ label: 'Commit', value: open.text })
+  // "Pendente" names what waits for a commit; a tick, that nothing does.
+  if (open !== undefined) {
+    rows.push(
+      open.isClean
+        ? { label: '✓', value: open.text }
+        : {
+            label: 'Pendente',
+            value: `${files(project.open!.files)} (+${grouped(project.open!.added)} −${grouped(project.open!.removed)})`,
+          },
+    )
+  }
 
   const sync = syncLine(project)
 
   if (sync !== undefined) rows.push({ label: 'Remoto', value: sync })
-  for (const [i, one] of (project.top ?? []).entries()) {
-    rows.push({
-      label: i === 0 ? 'Mais alterados' : ''.padEnd(14),
-      value: `${fitPath(one.path, 28)} +${grouped(one.added)} −${grouped(one.removed)}`,
-    })
-  }
 
   return rows
 }

@@ -132,12 +132,6 @@ export const helperLabel = (one: Helper): string => {
   return `${KIND_WORDS[one.kind]} · ${one.label}${doing === undefined ? '' : ` (${doing})`}`
 }
 
-/** "2 rodando", the card's corner and the status line's part. */
-export const runningWords = (helpers: Helpers): string =>
-  helpers.running.length === 0
-    ? 'nada rodando'
-    : `${helpers.running.length} rodando`
-
 /** "✓ 6 concluídas · ✗ 1 falhou". */
 export const endedWords = (helpers: Helpers): string | undefined => {
   const parts: string[] = []
@@ -241,7 +235,7 @@ export const helpersSvg = (helpers: Helpers, width = W): string => {
     corner:
       helpers.running.length === 0
         ? undefined
-        : liveCorner(runningWords(helpers), '#8B7CF6'),
+        : liveCorner('', '#8B7CF6'),
     body,
   })
 }

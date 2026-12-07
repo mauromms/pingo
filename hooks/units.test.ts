@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { alertsOf, freshAlerts } from './alerts'
 import { checkOf, checkSays, outcomeOf } from './checks'
-import { fitPath, syncLine, syncOf, tipOf, topOf } from './project'
+import { syncLine, syncOf, tipOf } from './project'
 import { mascotSvg, mascotText } from './mascot'
 import { choiceOf, festiveOf, hatOf, hatText } from './outfit'
 import { greetingOf, moodOf, saysOf } from './scene'
@@ -41,25 +41,16 @@ test('outcomeOf reads the runners’ summaries', () => {
   expect(checkSays('build', { isPassed: true })).toBe('Compilou sem erros! ✅')
 })
 
-test('the project reads git’s counts and keeps the files that changed most', () => {
+test('the project reads git’s counts and tips only when there is a reason', () => {
   expect(syncOf('1\t2\n')).toEqual({ behind: 1, ahead: 2 })
   expect(syncOf('fatal: no upstream')).toBeUndefined()
-  const file = (path: string, added: number, removed: number) => ({
-    path,
-    renamedFrom: null,
-    added,
-    removed,
-    isBinary: false,
-    isUntracked: false,
-  })
-
-  expect(topOf([file('a', 1, 0), file('b', 50, 5), file('c', 0, 0), file('d', 10, 10), file('e', 3, 3)])).toEqual([
-    { path: 'b', added: 50, removed: 5 },
-    { path: 'd', added: 10, removed: 10 },
-    { path: 'e', added: 3, removed: 3 },
-  ])
-  expect(fitPath('src/very/long/path/to/a/component/Button.tsx', 30)).toBe('…/Button.tsx')
-  expect(fitPath('src/a.ts', 30)).toBe('src/a.ts')
+  // A little open work earns no tip; a lot of it does.
+  expect(
+    tipOf({ isRepo: true, branch: 'f', defaultBranch: 'main', open: { files: 2, added: 60, removed: 4 } }),
+  ).toBeUndefined()
+  expect(
+    tipOf({ isRepo: true, branch: 'f', defaultBranch: 'main', open: { files: 2, added: 600, removed: 4 } })?.ask,
+  ).toBe('commit')
   expect(syncLine({ isRepo: true, ahead: 0, behind: 0, hasUpstream: true })).toBe('Em dia com o remoto')
   expect(
     tipOf({ isRepo: true, branch: 'f', defaultBranch: 'main', open: { files: 0, added: 0, removed: 0 }, ahead: 3, behind: 0 }),
