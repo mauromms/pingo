@@ -10,11 +10,13 @@ import { ALERT_ASKS, alertsOf } from './alerts'
 import { short } from './card'
 import {
   KIND_SIGNS,
+  doingWords,
   endedWords,
   hasHelpers,
   helpersAlt,
   helpersSize,
   helpersSvg,
+  miniText,
   runningWords,
   since,
 } from './helpers'
@@ -23,9 +25,12 @@ import { hatOf, wearing } from './outfit'
 import { ASKS, projectAlt, projectRows, projectSize, projectSvg, tipOf } from './project'
 import { saysOf } from './scene'
 import { hasStats, summaryAlt, summarySize, summarySvg, tilesOf } from './summary'
-import { bar, levelColor, usageAlt, usageRows, usageSize, usageSvg } from './usage'
+import { bar, levelKey, usageAlt, usageRows, usageSize, usageSvg } from './usage'
 
 const ALERT_COLORS = { mid: '#F5A524', low: '#E5484D' } as const
+// On the terminal every run names a theme key: text left to the terminal's own
+// foreground, or painted a fixed hex, washes out on a light background.
+const ALERT_KEYS = { mid: 'warning', low: 'error' } as const
 
 /** What the pane draws: the values the module holds, as just read. */
 export type PaneData = {
@@ -66,16 +71,17 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
           {mascotText(now.mood, tick, hat)}
           {busy > 0 ? `   ${'o'.repeat(Math.min(3, busy))}` : ''}
         </Text>
-        <Text weight="semibold">{says}</Text>
+        <Text color="text" weight="semibold">{says}</Text>
         <Text dimColor>
           lidos {now.reads} · buscas {now.searches} · escritos {now.writes}
         </Text>
         {alerts.map(alert => (
           <Box flexDirection="column" marginTop={1}>
-            <Text color={ALERT_COLORS[alert.level]}>{`⚠ ${alert.text}`}</Text>
+            <Text color={ALERT_KEYS[alert.level]}>{`⚠ ${alert.text}`}</Text>
             {alert.ask !== undefined && (
               <Button
                 key={`alert-${alert.ask}`}
+                variant="primary"
                 label={ALERT_ASKS[alert.ask].label}
                 onPress={() => fill(ALERT_ASKS[alert.ask!].text)}
               />
@@ -84,52 +90,68 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
         ))}
         {hasHelpers(work) && (
           <Box flexDirection="column" marginTop={1}>
-            <Text>
+            <Text color="text">
               <Text weight="semibold">Em segundo plano</Text>
               {busy > 0 && <Text color="magenta"> · {runningWords(work)}</Text>}
             </Text>
-            {work.running.slice(0, 5).map(one => (
-              <Text>
+            {work.running.slice(0, 5).map(one =>
+              one.kind === 'agent' ? (
+                // A subagent at work is a mini-Pingo, with what it is at.
+                <Box flexDirection="row" gap={2}>
+                  <Text color="magenta">{miniText(one, tick)}</Text>
+                  <Box flexDirection="column">
+                    <Text color="text">{short(one.label, Math.max(16, e.props.bodyColumns - 10))}</Text>
+                    <Text dimColor>
+                      {[doingWords(one), since(one.startedAt, work.at)]
+                        .filter(part => part !== undefined)
+                        .map(part => short(part!, Math.max(16, e.props.bodyColumns - 18)))
+                        .join(' · ')}
+                    </Text>
+                  </Box>
+                </Box>
+              ) : (
+              <Text color="text">
                 {`  ${one.check === undefined ? KIND_SIGNS[one.kind] : '🧪'}  `}
                 {short(one.label, Math.max(16, e.props.bodyColumns - 16))}
                 <Text dimColor> · {since(one.startedAt, work.at)}</Text>
               </Text>
-            ))}
+              ),
+            )}
             {busy > 5 && <Text dimColor>{`  e mais ${busy - 5}…`}</Text>}
             {ended !== undefined && <Text dimColor>{`  ${ended}`}</Text>}
           </Box>
         )}
         {repo.isRepo && (
           <Box flexDirection="column" marginTop={1}>
-            <Text weight="semibold">Projeto</Text>
+            <Text color="text" weight="semibold">Projeto</Text>
             {projectRows(repo).map(row => (
               <Box flexDirection="column">
-                <Text>
+                <Text color="text">
                   {'  '}
                   <Text dimColor>{row.label}</Text>{' '}
-                  <Text color={row.label === 'Alterações' ? 'green' : undefined}>{row.value}</Text>
+                  <Text color={row.label === 'Alterações' ? 'success' : 'text'}>{row.value}</Text>
                 </Text>
                 {row.dim !== undefined && <Text dimColor>{`  ${row.dim}`}</Text>}
               </Box>
             ))}
-            {tip !== undefined && <Text color="yellow">{`  💡 ${tip.text}`}</Text>}
+            {tip !== undefined && <Text color="warning">{`  💡 ${tip.text}`}</Text>}
             {ask !== undefined && (
               <Box marginTop={1}>
-                <Button key={`ask-${tip?.ask}`} label={ask.label} onPress={() => fill(ask.text)} />
+                <Button key={`ask-${tip?.ask}`} variant="primary" label={ask.label} onPress={() => fill(ask.text)} />
               </Box>
             )}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
-          <Text weight="semibold">Uso de tokens</Text>
+          <Text color="text" weight="semibold">Uso de tokens</Text>
           {rows.length === 0 && <Text dimColor>Aparece depois da primeira resposta.</Text>}
           {rows.map(row => (
             <Box flexDirection="column" marginTop={1}>
-              <Text>
+              <Text color="text">
                 <Text weight="semibold">{row.label}</Text>{' '}
-                <Text color={levelColor(row.used)}>{row.value}</Text>
+                <Text color={levelKey(row.used)}>{row.value}</Text>
               </Text>
-              <Text color={levelColor(row.used)}>{bar(row.free, width)}</Text>
+              <Text color={levelKey(row.used)}>{bar(row.free, width)}</Text>
               <Text dimColor>
                 {[row.caption, row.note].filter(one => one !== undefined).join(' · ')}
               </Text>
@@ -138,7 +160,7 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
         </Box>
         {hasStats(sums) && (
           <Box flexDirection="column" marginTop={1}>
-            <Text weight="semibold">Sessão</Text>
+            <Text color="text" weight="semibold">Sessão</Text>
             <Text dimColor>
               {`  ${tilesOf(sums, now)
                 .map(tile => `${tile.value} ${tile.label}`)

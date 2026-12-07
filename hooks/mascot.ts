@@ -169,9 +169,9 @@ const sweat =
 const brows = line('M89 108 L101 104', 2.6) + line('M131 108 L119 104', 2.6)
 
 
-/** A little Pingo, standing on the ground at `x`: one of his helpers. */
-const miniDrop = (x: number, begin: number, scale = 0.24): string =>
-  `<g transform="translate(${x} 171)"><g>` +
+/** A little Pingo standing at `x`, `y`, hopping: one of his helpers. */
+export const miniPingo = (x: number, y: number, begin: number, scale = 0.24): string =>
+  `<g transform="translate(${x} ${y})"><g>` +
   `<animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" dur="0.9s" begin="${begin}s" ${loop}/>` +
   `<g transform="scale(${scale}) translate(-110 -166)">` +
   line('M110 50 L110 38', 6, '#3FA76A') +
@@ -188,7 +188,7 @@ const helpersBy = (count: number): string => {
   const shown = Math.min(3, count)
   const drops = [22, 42, 62]
     .slice(0, shown)
-    .map((x, i) => miniDrop(x, i * 0.3))
+    .map((x, i) => miniPingo(x, 171, i * 0.3))
     .join('')
 
   return (
@@ -233,7 +233,7 @@ const wavingArm =
 const sentOff =
   `<g><animateTransform attributeName="transform" type="translate" values="0 0;22 -14;44 0;44 0" keyTimes="0;0.35;0.7;1" dur="1.8s" ${loop}/>` +
   `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.7;1" dur="1.8s" ${loop}/>` +
-  miniDrop(160, 0, 0.26) +
+  miniPingo(160, 171, 0, 0.26) +
   `</g>`
 
 /** A flask that bubbles: tests, builds and linters at work. */

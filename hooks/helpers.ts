@@ -1,8 +1,9 @@
 // Work running in the background (commands, subagents, monitors): Pingo's
 // helpers. Kept as a list, drawn as a card, and as text rows for the terminal.
 
-import type { Helper, Helpers } from '../types'
+import type { Helper, Helpers, Mood } from '../types'
 import { HEAD, PAD, W, cardSize, cardSvg, escape, liveCorner, short } from './card'
+import { miniPingo } from './mascot'
 
 export const NO_HELPERS: Helpers = { running: [], finished: 0, failed: 0, at: 0 }
 
@@ -26,6 +27,67 @@ export const endHelper = (
     finished: was.finished + (outcome === 'finished' ? 1 : 0),
     failed: was.failed + (outcome === 'failed' ? 1 : 0),
   }
+}
+
+/**
+ * Ties a subagent that just started to the helper its Agent call put on the
+ * list: the newest one of that description with no agent yet. With no such
+ * helper (a workflow's agent, a fork), it gets one of its own.
+ */
+export const bindAgent = (was: Helpers, agentId: string, label: string, at: number): Helpers => {
+  if (was.running.some(one => one.agentId === agentId || one.id === agentId)) return was
+
+  const free = was.running.filter(one => one.kind === 'agent' && one.agentId === undefined)
+  const found = free.filter(one => one.label === label).pop() ?? free.pop()
+
+  if (found === undefined) {
+    return addHelper(was, { id: agentId, kind: 'agent', label, startedAt: at, agentId })
+  }
+
+  return { ...was, running: was.running.map(one => (one === found ? { ...one, agentId } : one)) }
+}
+
+/** The helper a subagent's events belong to. */
+export const helperOf = (helpers: Helpers, agentId: string): Helper | undefined =>
+  helpers.running.find(one => one.agentId === agentId || one.id === agentId)
+
+/** Notes what a subagent is doing; the same list when nothing changed. */
+export const setDoing = (was: Helpers, agentId: string, mood: Mood, detail: string): Helpers => {
+  const found = helperOf(was, agentId)
+
+  if (found === undefined || (found.mood === mood && found.detail === detail)) return was
+
+  return { ...was, running: was.running.map(one => (one === found ? { ...one, mood, detail } : one)) }
+}
+
+const DOING: Partial<Record<Mood, (detail: string) => string>> = {
+  reading: d => (d ? `lendo ${d}` : 'lendo arquivos'),
+  searching: d => (d ? `pesquisando ${d}` : 'pesquisando na web'),
+  writing: d => (d ? `escrevendo ${d}` : 'escrevendo'),
+  testing: () => 'conferindo',
+  delegating: d => (d ? `chamando ajudante: ${d}` : 'chamando um ajudante'),
+  working: d => (d ? `trabalhando: ${d}` : 'trabalhando'),
+}
+
+/** "lendo pane.tsx": what a subagent is at, once one of its tools ran. */
+export const doingWords = (one: Helper): string | undefined =>
+  one.mood === undefined ? undefined : DOING[one.mood]?.(one.detail ?? '')
+
+/** Two faces per mood for a mini-Pingo drawn as text. */
+const MINI_FACES: Partial<Record<Mood, [string, string]>> = {
+  reading: ['(o-o)', '(-o-)'],
+  searching: ['(•o•)', '(°o°)'],
+  writing: ['(•ᴗ•)', '(•‿•)'],
+  testing: ['(•_•)', '(°_°)'],
+  working: ['(•_•)', '(•_-)'],
+  delegating: ['(•ᴗ•)', '(^ᴗ^)'],
+}
+
+/** A mini-Pingo in two rows of text, for a surface that draws text alone. */
+export const miniText = (one: Helper, frame: number): string => {
+  const faces = (one.mood === undefined ? undefined : MINI_FACES[one.mood]) ?? ['(•ᴗ•)', '(-ᴗ-)']
+
+  return `   ,\n ${faces[frame % 2]}`
 }
 
 /** The task a background task's notification reports on, and how it went. */
@@ -63,8 +125,12 @@ const KIND_WORDS: Record<Helper['kind'], string> = {
 /** A sign for each kind, where only text is drawn. */
 export const KIND_SIGNS: Record<Helper['kind'], string> = { shell: '⌨', agent: '💧', monitor: '👀' }
 
-/** "Comando · npm test", the row's words. */
-export const helperLabel = (one: Helper): string => `${KIND_WORDS[one.kind]} · ${one.label}`
+/** "Comando · npm test", the row's words; a subagent's say what it is at. */
+export const helperLabel = (one: Helper): string => {
+  const doing = doingWords(one)
+
+  return `${KIND_WORDS[one.kind]} · ${one.label}${doing === undefined ? '' : ` (${doing})`}`
+}
 
 /** "2 rodando", the card's corner and the status line's part. */
 export const runningWords = (helpers: Helpers): string =>
@@ -144,13 +210,14 @@ export const helpersSvg = (helpers: Helpers, width = W): string => {
     body += `<text x="${PAD}" y="${y + 12}" class="s small">Nada rodando agora.</text>`
     y += 26
   }
-  for (const one of helpers.running.slice(0, MOST)) {
+  for (const [i, one] of helpers.running.slice(0, MOST).entries()) {
     const middle = y + 15
 
     body +=
-      icon(one.kind, PAD + 12, middle) +
+      // A subagent is a mini-Pingo; a command or a monitor keeps its badge.
+      (one.kind === 'agent' ? miniPingo(PAD + 12, middle + 14, i * 0.3, 0.2) : icon(one.kind, PAD + 12, middle)) +
       `<text x="${PAD + 34}" y="${middle - 2}" class="t label" font-size="13">${escape(short(one.label, 24))}</text>` +
-      `<text x="${PAD + 34}" y="${middle + 12}" class="s small">${escape(KIND_WORDS[one.kind])}</text>` +
+      `<text x="${PAD + 34}" y="${middle + 12}" class="s small">${escape(short(doingWords(one) ?? KIND_WORDS[one.kind], 30))}</text>` +
       `<text x="${W - PAD}" y="${middle + 4}" text-anchor="end" class="s small">${escape(since(one.startedAt, helpers.at))}</text>`
     y += ROW
   }
