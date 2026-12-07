@@ -1,0 +1,6 @@
+# Gerado pelo motor ao carregar o plugin
+.claude-plugin/types/
+
+# Saída de compilação e dependências
+hooks/*.js
+node_modules/
