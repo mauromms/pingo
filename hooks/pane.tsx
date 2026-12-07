@@ -10,11 +10,13 @@ import { ALERT_ASKS, alertsOf } from './alerts'
 import { short } from './card'
 import {
   KIND_SIGNS,
+  doingWords,
   endedWords,
   hasHelpers,
   helpersAlt,
   helpersSize,
   helpersSvg,
+  miniText,
   runningWords,
   since,
 } from './helpers'
@@ -92,13 +94,29 @@ export function drawPane($: EngineInterface, e: RenderInput<'Pane'>, data: PaneD
               <Text weight="semibold">Em segundo plano</Text>
               {busy > 0 && <Text color="magenta"> · {runningWords(work)}</Text>}
             </Text>
-            {work.running.slice(0, 5).map(one => (
+            {work.running.slice(0, 5).map(one =>
+              one.kind === 'agent' ? (
+                // A subagent at work is a mini-Pingo, with what it is at.
+                <Box flexDirection="row" gap={2}>
+                  <Text color="magenta">{miniText(one, tick)}</Text>
+                  <Box flexDirection="column">
+                    <Text color="text">{short(one.label, Math.max(16, e.props.bodyColumns - 10))}</Text>
+                    <Text dimColor>
+                      {[doingWords(one), since(one.startedAt, work.at)]
+                        .filter(part => part !== undefined)
+                        .map(part => short(part!, Math.max(16, e.props.bodyColumns - 18)))
+                        .join(' · ')}
+                    </Text>
+                  </Box>
+                </Box>
+              ) : (
               <Text color="text">
                 {`  ${one.check === undefined ? KIND_SIGNS[one.kind] : '🧪'}  `}
                 {short(one.label, Math.max(16, e.props.bodyColumns - 16))}
                 <Text dimColor> · {since(one.startedAt, work.at)}</Text>
               </Text>
-            ))}
+              ),
+            )}
             {busy > 5 && <Text dimColor>{`  e mais ${busy - 5}…`}</Text>}
             {ended !== undefined && <Text dimColor>{`  ${ended}`}</Text>}
           </Box>

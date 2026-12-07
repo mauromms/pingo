@@ -253,6 +253,51 @@ test("a subagent's reads count, but Pingo keeps the main mood", async ($, on) =>
   await ui.unmount()
 })
 
+test('a subagent at work is a mini-Pingo that says what it is at', async ($, on) => {
+  engine(on, 0)
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'sub-1' }))
+  on('agent.list', () => ({ value: [] }))
+  on('tool.call', () => ({ result: {} }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+
+  await $.agent.spawn({
+    tool_use_id: 't1',
+    description: 'Explorar os hooks',
+    prompt: 'olhe',
+    subagentType: 'Explore',
+    provider: { kind: 'core' },
+    parentModel: 'opus',
+    background: false,
+    fork: false,
+  } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/repo/hooks/pane.tsx', agentId: 'sub-1' })
+
+  const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await terminal.find({ type: 'Text', text: /\(o-o\)|\(-o-\)/ })).toBeDefined()
+  expect(await terminal.find({ type: 'Text', text: /^Explorar os hooks$/ })).toBeDefined()
+  expect(await terminal.find({ type: 'Text', text: /^lendo pane\.tsx · agora$/ })).toBeDefined()
+  await terminal.unmount()
+
+  const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const all = await desktop.findAll({ type: 'Svg' })
+
+  expect(all.map(one => String(one.props.alt))).toContain(
+    'Em segundo plano: Ajudante · Explorar os hooks (lendo pane.tsx), começou agora',
+  )
+  await desktop.unmount()
+
+  await $.turn.complete({ agentId: 'sub-1', reason: 'answer', answer: 'pronto' } as never)
+
+  const after = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await after.find({ type: 'Text', text: /Explorar os hooks/ })).toBeUndefined()
+  expect(await after.find({ type: 'Text', text: /✓ 1 concluída/ })).toBeDefined()
+  await after.unmount()
+})
+
 test('tests that fail worry Pingo; tests that pass cheer him', async ($, on) => {
   engine(on, 0)
   let answer: unknown = {}

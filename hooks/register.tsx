@@ -5,7 +5,7 @@ import type { Hat, HatChoice, Helper, Helpers, Mood, Outfit, Project, Stats, Usa
 import { freshAlerts } from './alerts'
 import { short } from './card'
 import { CHECK_RUNNING, checkOf, checkSays, outcomeOf } from './checks'
-import { NO_HELPERS, addHelper, endHelper, notificationOf } from './helpers'
+import { NO_HELPERS, addHelper, bindAgent, endHelper, helperOf, notificationOf, setDoing } from './helpers'
 import { BIG, FEAT_SAYS, NO_PROJECT, featOf, lookAtProject, projectStatus } from './project'
 import { HATS, NO_OUTFIT, choiceOf, festiveOf, hatsText, pickedText } from './outfit'
 import { drawPane } from './pane'
@@ -523,7 +523,16 @@ export const register: Register = on => {
     if (isMain) {
       running += 1
       await show($, mood, check === undefined ? detailOf(e.tool, input) : CHECK_RUNNING[check], count)
-    } else if (count !== undefined) await tally($, count)
+    } else {
+      if (count !== undefined) await tally($, count)
+      // The subagent's mini-Pingo shows what it is at.
+      const detail = check === undefined ? detailOf(e.tool, input) : ''
+      const agentId = e.agentId as string
+
+      if (setDoing(last.helpers, agentId, mood, detail) !== last.helpers) {
+        await changeHelpers($, was => setDoing(was, agentId, mood, detail))
+      }
+    }
 
     const agentCall = AGENTS.has(e.tool) ? `call-${++serial}` : undefined
 
@@ -556,7 +565,33 @@ export const register: Register = on => {
     }
   }).catch((_, e, next) => next(e))
 
+  // A subagent started: the helper its call listed learns its id, so that its
+  // tool calls reach its mini-Pingo.
+  on('agent.spawn', async ($, e, next) => {
+    const started = await next(e)
+
+    try {
+      const agentId = started.deny === undefined ? started.agentId : undefined
+
+      if (agentId !== undefined) {
+        const at = await now($)
+
+        await changeHelpers($, was => bindAgent(was, agentId, e.description || 'um ajudante', at))
+      }
+    } catch {
+      // The helpers card never holds the work up.
+    }
+
+    return started
+  }).catch((_, e, next) => next(e))
+
   on('turn.complete', async ($, e, next) => {
+    // A subagent that answered is done, whoever started it.
+    if (e.agentId !== undefined && helperOf(last.helpers, e.agentId)?.id === e.agentId) {
+      const agentId = e.agentId
+
+      await changeHelpers($, was => endHelper(was, agentId, e.reason === 'answer' ? 'finished' : e.reason === 'aborted' ? 'stopped' : 'failed'))
+    }
     if (e.agentId === undefined) {
       isInTurn = false
       running = 0

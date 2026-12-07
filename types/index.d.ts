@@ -71,6 +71,11 @@ export type Helper = {
   startedAt: number
   /** Set when the command runs tests, a build or a linter. */
   check?: CheckKind
+  /** A subagent's id, as its own tool calls carry it. */
+  agentId?: string
+  /** What a subagent is doing right now: its mini-Pingo's mood and words. */
+  mood?: Mood
+  detail?: string
 }
 
 export type Helpers = {
