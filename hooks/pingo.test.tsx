@@ -14,12 +14,13 @@ const PANE = {
   },
 } as const
 
-test('Pingo rests, then counts a read, on every surface', async ($, on) => {
+test('Pingo rests, then counts a read, said once: in the session card', async ($, on) => {
   on('clock.every', () => ({ value: undefined }))
   on('command.register', () => ({ value: { command: 'pingo' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }))
+  on('turn.complete', () => ({ text: '' }))
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
@@ -31,13 +32,19 @@ test('Pingo rests, then counts a read, on every surface', async ($, on) => {
   await before.unmount()
 
   await $.tool.call({ tool: 'Read', file_path: '/a/b/notes.md' })
+  await $.turn.complete({ answer: 'ok', text: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
 
-    const counted = surface === 'terminal' ? /lidos 1 · buscas 0/ : /📖 1 lido$/
+    // No row of counters under Pingo, on any surface.
+    expect(await ui.find({ type: 'Text', text: /lidos?\b/ })).toBeUndefined()
+    if (surface !== 'terminal') {
+      const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
-    expect(await ui.find({ type: 'Text', text: counted })).toBeDefined()
+      // A count still at zero has no tile.
+      expect(alts.find(one => one.startsWith('Sessão:'))).toBe('Sessão: <1 min de sessão; 1 lido')
+    }
     await ui.unmount()
   }
 })
@@ -69,6 +76,8 @@ test('the pane and the status line show what is left', async ($, on) => {
 
   expect(await terminal.find({ type: 'Text', text: /50k de 200k usados/ })).toBeDefined()
   expect(await terminal.find({ type: 'Text', text: /renova em 2h10/ })).toBeDefined()
+  // What is left is said once: not "30% usado" beside "70% disponível".
+  expect(await terminal.find({ type: 'Text', text: /% usado/ })).toBeUndefined()
   await terminal.unmount()
 
   for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
@@ -84,7 +93,7 @@ test('the pane and the status line show what is left', async ($, on) => {
     }
     expect(all.find(one => String(one.props.alt).startsWith('Uso'))?.props.width).toBe(304)
     expect(alt).toBe(
-      'Uso de tokens: Contexto 75% livre; Limite de 5 horas 70% disponível, renova em 2h10; Limite semanal 10% disponível',
+      'Uso de tokens: Contexto 75% livre, 50k de 200k usados; Limite de 5 horas 70% disponível, renova em 2h10; Limite semanal 10% disponível',
     )
     await ui.unmount()
   }
@@ -156,7 +165,7 @@ test('the project card shows the branch and what changed, on every surface', asy
     const alt = all.map(one => String(one.props.alt)).find(one => one.startsWith('Projeto'))
 
     expect(alt).toBe(
-      'Projeto na branch claude/novo-painel; 2 arquivos, 2.428 linhas somadas e 34 removidas, nesta branch, comparada com a main; Tudo salvo em commits; mais alterados: a.ts (+2.400 −30), b.ts (+28 −4); dica: Esta branch está pronta para virar um pull request.',
+      'Projeto na branch claude/novo-painel; 2 arquivos, 2.428 linhas somadas e 34 removidas, nesta branch, comparada com a main; Tudo salvo em commits; dica: Esta branch está pronta para virar um pull request.',
     )
     await ui.press({ key: 'ask-pr' })
     await ui.unmount()
@@ -172,7 +181,7 @@ test('a lot of uncommitted work earns a tip and a commit suggestion', async ($, 
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
 
-  expect(await ui.find({ type: 'Text', text: /1 arquivo sem commit \(\+800 −0\)/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^1 arquivo \(\+800 −0\)$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /bastante coisa sem commit \(800 linhas\)/ })).toBeDefined()
   expect(await ui.find({ key: 'ask-commit' })).toBeDefined()
   await ui.unmount()
@@ -242,6 +251,8 @@ test('a background command shows as a helper until its notification', async ($, 
 test("a subagent's reads count, but Pingo keeps the main mood", async ($, on) => {
   engine(on, 0)
   on('tool.call', () => ({ result: {} }))
+  on('command.run', () => ({ text: '' }))
+  on('turn.complete', () => ({ text: '' }))
 
   await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: '/repo/a.ts', agentId: 'sub-1' })
@@ -249,8 +260,12 @@ test("a subagent's reads count, but Pingo keeps the main mood", async ($, on) =>
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
 
   expect(await ui.find({ type: 'Text', text: /pronto pra começar/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /lidos 1 · buscas 0/ })).toBeDefined()
   await ui.unmount()
+  await $.turn.complete({ answer: 'ok', text: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+
+  const summed = await $.command.run({ command: 'pingo', args: 'resumo' } as never)
+
+  expect(summed.text).toMatch(/1 arquivo lido/)
 })
 
 test('a subagent at work is a mini-Pingo that says what it is at', async ($, on) => {
@@ -386,7 +401,6 @@ test('the project card says how far the branch is from its upstream', async ($, 
 
   expect(await ui.find({ type: 'Text', text: /↑ 2 para enviar · ↓ 1 no remoto/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /O remoto tem 1 commit que você ainda não tem/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /a\.ts \+2\.400 −30/ })).toBeDefined()
   await ui.press({ key: 'ask-pull' })
   await ui.unmount()
   expect(filled.at(-1)).toMatch(/^Atualize esta branch/)

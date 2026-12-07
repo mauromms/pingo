@@ -1,6 +1,5 @@
-// What the session did so far: a card of tiles under Pingo, the same as
-// text for the terminal and for `/pingo resumo`, and the milestones Pingo
-// cheers along the way.
+// What the session did so far: a card of tiles under Pingo, the whole of it
+// as text for `/pingo resumo`, and the milestones Pingo cheers along the way.
 
 import type { Scene, Stats } from '../types'
 import { HEAD, PAD, W, cardSize, cardSvg, escape, grouped } from './card'
@@ -30,27 +29,41 @@ export const lasted = (stats: Stats): string =>
 
 export type Tile = { value: string; label: string }
 
-/** The card's six tiles, in reading order. */
-export const tilesOf = (stats: Stats, scene: Scene): Tile[] => [
-  { value: lasted(stats), label: 'de sessão' },
-  { value: grouped(stats.turns), label: stats.turns === 1 ? 'resposta' : 'respostas' },
-  { value: grouped(scene.reads), label: scene.reads === 1 ? 'arquivo lido' : 'arquivos lidos' },
-  { value: grouped(scene.writes), label: scene.writes === 1 ? 'arquivo escrito' : 'arquivos escritos' },
-  {
-    value: grouped(stats.commits),
-    // The tile holds about twenty characters: a PR, else a push, fits beside.
-    label:
-      (stats.commits === 1 ? 'commit' : 'commits') +
-      (stats.prs > 0 ? ` · ${stats.prs} PR` : stats.pushes > 0 ? ` · ${stats.pushes} push` : ''),
-  },
-  {
-    value:
-      stats.checksPassed + stats.checksFailed === 0
-        ? '—'
-        : `${stats.checksPassed}✓ ${stats.checksFailed}✗`,
-    label: 'testes e builds',
-  },
-]
+/**
+ * The card's tiles, in reading order: how long the session has run, then
+ * only what it has done. A count still at zero says nothing, so it has no tile.
+ */
+export const tilesOf = (stats: Stats, scene: Scene): Tile[] => {
+  const time = lasted(stats)
+  const tiles: Tile[] = [{ value: time === 'agora' ? '<1 min' : time, label: 'de sessão' }]
+  const count = (n: number, one: string, many: string): void => {
+    if (n > 0) tiles.push({ value: grouped(n), label: n === 1 ? one : many })
+  }
+
+  count(scene.reads, 'lido', 'lidos')
+  count(scene.writes, 'escrito', 'escritos')
+  count(scene.searches, 'busca', 'buscas')
+  count(stats.commits, 'commit', 'commits')
+  count(stats.pushes, 'push', 'pushes')
+  count(stats.prs, 'PR', 'PRs')
+  if (stats.checksPassed + stats.checksFailed > 0) {
+    tiles.push({
+      value:
+        stats.checksFailed === 0
+          ? `${stats.checksPassed} ✓`
+          : stats.checksPassed === 0
+            ? `${stats.checksFailed} ✗`
+            : `${stats.checksPassed} ✓ ${stats.checksFailed} ✗`,
+      label: 'testes',
+    })
+  }
+
+  return tiles
+}
+
+/** Whether the card is worth a place: the session did something to count. */
+export const hasTiles = (stats: Stats, scene: Scene): boolean =>
+  hasStats(stats) && tilesOf(stats, scene).length > 1
 
 /** The text summary: `/pingo resumo`'s answer. */
 export const summaryText = (stats: Stats, scene: Scene): string => {
@@ -73,29 +86,34 @@ export const summaryText = (stats: Stats, scene: Scene): string => {
 }
 
 const TILE_H = 46
+const ACROSS = 3
+const GAP = 8
 
-const cardHeight = (): number => HEAD + 3 * TILE_H + 6
+const cardHeight = (tiles: Tile[]): number =>
+  HEAD + Math.max(1, Math.ceil(tiles.length / ACROSS)) * TILE_H + 6
 
-export const summarySize = (width: number): { width: number; height: number } =>
-  cardSize(cardHeight(), width)
+export const summarySize = (stats: Stats, scene: Scene, width: number): { width: number; height: number } =>
+  cardSize(cardHeight(tilesOf(stats, scene)), width)
 
-/** The summary card: six tiles, two by two. */
+/** The summary card: small tiles, three across, a figure over its word. */
 export const summarySvg = (stats: Stats, scene: Scene, width = W): string => {
-  const tileW = (W - PAD * 2 - 8) / 2
-  const body = tilesOf(stats, scene)
+  const tiles = tilesOf(stats, scene)
+  const tileW = (W - PAD * 2 - GAP * (ACROSS - 1)) / ACROSS
+  const body = tiles
     .map((tile, i) => {
-      const x = PAD + (i % 2) * (tileW + 8)
-      const y = HEAD + Math.floor(i / 2) * TILE_H
+      const x = PAD + (i % ACROSS) * (tileW + GAP)
+      const y = HEAD + Math.floor(i / ACROSS) * TILE_H
+      const middle = (x + tileW / 2).toFixed(1)
 
       return (
         `<rect x="${x.toFixed(1)}" y="${y}" width="${tileW.toFixed(1)}" height="${TILE_H - 6}" rx="9" class="track"/>` +
-        `<text x="${(x + 10).toFixed(1)}" y="${y + 18}" class="t value">${escape(tile.value)}</text>` +
-        `<text x="${(x + 10).toFixed(1)}" y="${y + 33}" class="s small">${escape(tile.label)}</text>`
+        `<text x="${middle}" y="${y + 18}" text-anchor="middle" class="t value">${escape(tile.value)}</text>` +
+        `<text x="${middle}" y="${y + 33}" text-anchor="middle" class="s small">${escape(tile.label)}</text>`
       )
     })
     .join('')
 
-  return cardSvg({ title: 'Sessão', height: cardHeight(), width, body })
+  return cardSvg({ title: 'Sessão', height: cardHeight(tiles), width, body })
 }
 
 export const summaryAlt = (stats: Stats, scene: Scene): string =>

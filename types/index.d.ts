@@ -39,7 +39,6 @@ export type Usage = {
 export type Change = { files: number; added: number; removed: number }
 
 /** One of the files that changed the most. */
-export type TopFile = { path: string; added: number; removed: number }
 
 /** The working copy the session is in, as last looked at. */
 export type Project = {
@@ -56,8 +55,6 @@ export type Project = {
   behind?: number
   /** False when the branch has no upstream yet; absent when unknown. */
   hasUpstream?: boolean
-  /** The files the headline's diff changed the most, at most three. */
-  top?: TopFile[]
 }
 
 /** What a command checks: tests, a build or a linter. */
