@@ -64,9 +64,9 @@ type Level = 'good' | 'mid' | 'low'
 
 const levelOf = (used: number): Level => (used >= 85 ? 'low' : used >= 60 ? 'mid' : 'good')
 
-/** Text color of a level, for a surface that draws no SVG. */
-export const levelColor = (used: number): string =>
-  ({ good: '#30A46C', mid: '#F5A524', low: '#E5484D' })[levelOf(used)]
+/** Text color of a level, for a surface that draws no SVG: a theme key, so it reads on light and dark. */
+export const levelKey = (used: number): 'success' | 'warning' | 'error' =>
+  (({ good: 'success', mid: 'warning', low: 'error' }) as const)[levelOf(used)]
 
 export type UsageRow = {
   label: string
