@@ -90,10 +90,10 @@ export const miniText = (one: Helper, frame: number): string => {
   return `   ,\n ${faces[frame % 2]}`
 }
 
-/** The task a background task's notification reports on, and how it went. */
-export const notificationOf = (
-  text: string,
-): { id: string; outcome: 'finished' | 'failed' | 'stopped' } | undefined => {
+type Ended = { id: string; outcome: 'finished' | 'failed' | 'stopped' }
+
+/** The task one notification reports on, and how it went. */
+const endedOf = (text: string): Ended | undefined => {
   const id = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(text)?.[1]
   const status = /<status>\s*([^<\s]+)\s*<\/status>/.exec(text)?.[1]?.toLowerCase()
 
@@ -103,6 +103,38 @@ export const notificationOf = (
   return {
     id,
     outcome: /fail|error/.test(status) ? 'failed' : /kill|stop|cancel/.test(status) ? 'stopped' : 'finished',
+  }
+}
+
+/**
+ * Every task a prompt's notifications report on: tasks that end together
+ * arrive as one prompt, each in its own `<task-notification>` block.
+ */
+export const notificationsOf = (text: string): Ended[] => {
+  const blocks = text.match(/<task-notification>[\s\S]*?<\/task-notification>/g) ?? [text]
+
+  return blocks.map(endedOf).filter(one => one !== undefined)
+}
+
+/**
+ * Takes off the list what the engine no longer runs, counted as finished:
+ * a backstop for a notification Pingo never heard. `live` holds the ids of the
+ * work the engine says is still in flight.
+ */
+export const settleHelpers = (was: Helpers, live: ReadonlySet<string>): { helpers: Helpers; gone: Helper[] } => {
+  const gone = was.running.filter(
+    one => !live.has(one.id) && (one.agentId === undefined || !live.has(one.agentId)),
+  )
+
+  if (gone.length === 0) return { helpers: was, gone }
+
+  return {
+    helpers: {
+      ...was,
+      running: was.running.filter(one => !gone.includes(one)),
+      finished: was.finished + gone.length,
+    },
+    gone,
   }
 }
 

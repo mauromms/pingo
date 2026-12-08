@@ -248,6 +248,47 @@ test('a background command shows as a helper until its notification', async ($, 
   await after.unmount()
 })
 
+test('helpers leave the list when they end together or unheard', async ($, on) => {
+  const { lines } = engine(on, 0)
+  let id = 0
+
+  on('tool.call', () => ({
+    result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: `b${++id}` },
+  }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('classic.Stop', () => ({}))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  for (const name of ['um', 'dois', 'três', 'quatro']) {
+    await $.tool.call({ tool: 'Bash', command: `sleep 9 # ${name}`, description: name, run_in_background: true })
+  }
+  expect(lines.at(-1)).toMatch(/⏳ 4 em segundo plano$/)
+
+  // Two tasks that ended together: one prompt, two notifications.
+  await $.prompt.submit({
+    text:
+      '<task-notification><task-id>b1</task-id><status>completed</status></task-notification>\n' +
+      '<task-notification><task-id>b2</task-id><status>failed</status></task-notification>',
+    origin: { kind: 'task-notification' },
+    wait: false,
+  })
+  expect(lines.at(-1)).toMatch(/⏳ 2 em segundo plano$/)
+
+  // The turn ends and the engine runs only b4: b3 ended with no notification.
+  await $.classic.Stop({
+    stop_hook_active: false,
+    background_tasks: [{ id: 'b4', type: 'shell', status: 'running', description: 'quatro' }],
+  })
+  expect(lines.at(-1)).toMatch(/⏳ 1 em segundo plano$/)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Text', text: /quatro/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /três/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /✓ 2 concluídas/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test("a subagent's reads count, but Pingo keeps the main mood", async ($, on) => {
   engine(on, 0)
   on('tool.call', () => ({ result: {} }))
