@@ -5,7 +5,18 @@ import type { Hat, HatChoice, Helper, Helpers, Mood, Outfit, Project, Stats, Usa
 import { freshAlerts } from './alerts'
 import { short } from './card'
 import { CHECK_RUNNING, checkOf, checkSays, outcomeOf } from './checks'
-import { NO_HELPERS, addHelper, bindAgent, endHelper, helperOf, notificationsOf, setDoing, settleHelpers } from './helpers'
+import {
+  NO_HELPERS,
+  addHelper,
+  bindAgent,
+  clearHelpers,
+  endHelper,
+  endOwnedBy,
+  helperOf,
+  notificationsOf,
+  setDoing,
+  settleHelpers,
+} from './helpers'
 import { BIG, FEAT_SAYS, NO_PROJECT, featOf, lookAtProject, projectStatus } from './project'
 import { HATS, NO_OUTFIT, choiceOf, festiveOf, hatsText, pickedText } from './outfit'
 import { drawPane } from './pane'
@@ -358,7 +369,7 @@ export const register: Register = on => {
     cwd = e.cwd
     await $.command.register({
       name: 'pingo',
-      description: 'Abre o painel do Pingo, o mascote (/pingo resumo: o resumo da sessão; /pingo chapéu: o chapéu dele)',
+      description: 'Abre o painel do Pingo, o mascote (/pingo resumo: o resumo da sessão; /pingo chapéu: o chapéu dele; /pingo limpar: esvazia a lista de segundo plano)',
     })
     void open($)
     if (e.surface === 'terminal') {
@@ -432,6 +443,18 @@ export const register: Register = on => {
       const dressed = (await dress($, choice)) ?? { choice }
 
       return { text: pickedText(choice, dressed.festive) }
+    }
+    if (/^\s*(limpar|clear)\b/i.test(e.args)) {
+      const count = last.helpers.running.length
+
+      await changeHelpers($, clearHelpers)
+
+      return {
+        text:
+          count === 0
+            ? 'Não havia nada em segundo plano na lista do Pingo.'
+            : `Pingo tirou ${count} ${count === 1 ? 'tarefa' : 'tarefas'} da lista de segundo plano.`,
+      }
     }
     if (/^\s*(resumo|summary|stats)\b/i.test(e.args)) {
       await changeStats($, was => was)
@@ -588,7 +611,7 @@ export const register: Register = on => {
 
       return result
     } finally {
-      await afterTool($, e.tool, input, result, agentCall, isMain)
+      await afterTool($, e.tool, input, result, agentCall, e.agentId)
       if (isMain) {
         running = Math.max(0, running - 1)
         if (running === 0) {
@@ -628,6 +651,12 @@ export const register: Register = on => {
       const agentId = e.agentId
 
       await changeHelpers($, was => endHelper(was, agentId, e.reason === 'answer' ? 'finished' : e.reason === 'aborted' ? 'stopped' : 'failed'))
+    }
+    // The engine stops the commands and monitors a subagent left running.
+    if (e.agentId !== undefined && last.helpers.running.some(one => one.owner === e.agentId)) {
+      const agentId = e.agentId
+
+      await changeHelpers($, was => endOwnedBy(was, agentId))
     }
     if (e.agentId === undefined) {
       isInTurn = false
@@ -688,8 +717,11 @@ async function afterTool(
   input: Record<string, unknown>,
   result: { result?: unknown; isError?: boolean; deny?: string; text?: string } | undefined,
   agentCall: string | undefined,
-  isMain: boolean,
+  owner: string | undefined,
 ): Promise<void> {
+  const isMain = owner === undefined
+  const owned = owner === undefined ? {} : { owner }
+
   try {
     const out = (result?.result ?? {}) as Record<string, unknown>
     const text = (key: string): string | undefined =>
@@ -724,6 +756,7 @@ async function afterTool(
           kind: 'shell',
           label: typeof input.description === 'string' ? input.description : short(command, 40),
           ...(check === undefined ? {} : { check }),
+          ...owned,
         })
       } else if (check !== undefined && isMain && out.interrupted !== true) {
         // Ran in the foreground: its output says how it went.
@@ -766,6 +799,7 @@ async function afterTool(
           id: taskId,
           kind: 'monitor',
           label: typeof input.description === 'string' ? input.description : 'um monitor',
+          ...owned,
         })
       }
     } else if (tool === 'TaskStop' || tool === 'KillShell') {

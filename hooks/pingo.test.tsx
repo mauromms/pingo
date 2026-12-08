@@ -289,6 +289,49 @@ test('helpers leave the list when they end together or unheard', async ($, on) =
   await ui.unmount()
 })
 
+test("a subagent's background commands end with it", async ($, on) => {
+  engine(on, 0)
+  let task = 0
+
+  on('tool.call', () => ({
+    result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: `b${++task}` },
+  }))
+  on('turn.complete', () => ({ text: '' }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'sleep 5', description: 'Da conversa', run_in_background: true })
+  await $.tool.call({
+    tool: 'Bash',
+    command: 'sleep 7',
+    description: 'Do ajudante',
+    run_in_background: true,
+    agentId: 'sub-9',
+  })
+  await $.turn.complete({ answer: 'ok', text: 'ok', durationMs: 1, isAborted: false, turnId: 't9', reason: 'answer', agentId: 'sub-9' } as never)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Text', text: /Do ajudante/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Da conversa/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('/pingo limpar empties the background list', async ($, on) => {
+  engine(on, 0)
+  on('tool.call', () => ({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b7' } }))
+
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'sleep 9', description: 'Esquecida', run_in_background: true })
+
+  const said = await $.command.run({ command: 'pingo', args: 'limpar' } as never)
+
+  expect(said.text).toBe('Pingo tirou 1 tarefa da lista de segundo plano.')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Text', text: /Esquecida/ })).toBeUndefined()
+  await ui.unmount()
+})
+
 test("a subagent's reads count, but Pingo keeps the main mood", async ($, on) => {
   engine(on, 0)
   on('tool.call', () => ({ result: {} }))
