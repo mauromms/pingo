@@ -5,7 +5,7 @@ import type { Hat, HatChoice, Helper, Helpers, Mood, Outfit, Project, Stats, Usa
 import { freshAlerts } from './alerts'
 import { short } from './card'
 import { CHECK_RUNNING, checkOf, checkSays, outcomeOf } from './checks'
-import { NO_HELPERS, addHelper, bindAgent, endHelper, helperOf, notificationOf, setDoing } from './helpers'
+import { NO_HELPERS, addHelper, bindAgent, endHelper, helperOf, notificationsOf, setDoing, settleHelpers } from './helpers'
 import { BIG, FEAT_SAYS, NO_PROJECT, featOf, lookAtProject, projectStatus } from './project'
 import { HATS, NO_OUTFIT, choiceOf, festiveOf, hatsText, pickedText } from './outfit'
 import { drawPane } from './pane'
@@ -182,6 +182,9 @@ async function checkAgents($: EngineInterface): Promise<void> {
 }
 
 // The module's own: gone at a reload, where the next event sets them again.
+// Helpers taken off at the end of a turn, kept so a late notification can
+// still say how they went.
+const settledEarly = new Map<string, Helper>()
 let shown = ''
 let shownMood: Mood = 'idle'
 let change = 0
@@ -446,22 +449,56 @@ export const register: Register = on => {
     }
   })
 
-  // A background task's notification: the helper it reports on is done.
+  // A background task's notification: the helpers it reports on are done.
   on('prompt.submit', async ($, e, next) => {
     if (e.origin.kind === 'task-notification') {
-      const ended = notificationOf(e.text)
-
-      if (ended !== undefined) {
+      for (const ended of notificationsOf(e.text)) {
         const one = last.helpers.running.find(other => other.id === ended.id)
+        const settled = one === undefined ? settledEarly.get(ended.id) : undefined
 
-        await changeHelpers($, was => endHelper(was, ended.id, ended.outcome))
-        if (one?.check !== undefined && ended.outcome !== 'stopped') {
+        if (one !== undefined) {
+          await changeHelpers($, was => endHelper(was, ended.id, ended.outcome))
+        } else if (settled !== undefined) {
+          // Taken off at the end of a turn as finished: the notification says how.
+          settledEarly.delete(ended.id)
+          if (ended.outcome !== 'finished') {
+            await changeHelpers($, was => ({
+              ...was,
+              finished: Math.max(0, was.finished - 1),
+              failed: was.failed + (ended.outcome === 'failed' ? 1 : 0),
+            }))
+          }
+        }
+        const check = (one ?? settled)?.check
+
+        if (check !== undefined && ended.outcome !== 'stopped') {
           const isPassed = ended.outcome === 'finished'
           const outcome = outcomeOf(e.text, !isPassed)
 
-          await checkEnded($, checkSays(one.check, outcome), outcome.isPassed)
+          await checkEnded($, checkSays(check, outcome), outcome.isPassed)
         }
       }
+    }
+
+    return next(e)
+  })
+
+  // At each end of turn the engine lists the work still in flight: whatever
+  // Pingo still shows and the engine no longer runs has ended unheard.
+  on('classic.Stop', async ($, e, next) => {
+    const live = e.background_tasks
+
+    if (Array.isArray(live) && last.helpers.running.length > 0) {
+      const ids = new Set(live.map(one => one.id))
+      let gone: Helper[] = []
+
+      await changeHelpers($, was => {
+        const settled = settleHelpers(was, ids)
+
+        gone = settled.gone
+        return settled.helpers
+      })
+      for (const one of gone) settledEarly.set(one.id, one)
     }
 
     return next(e)

@@ -54,7 +54,7 @@ O painel diz cada coisa uma vez só, e só o que ajuda a decidir o próximo pass
 
 Cada alerta aparece uma vez como aviso rápido e, no fim da resposta, no balão do Pingo. Ele só volta a avisar quando o uso cair e subir de novo (ou quando a janela do limite renovar).
 
-**Em segundo plano**: comandos, subagentes e monitores que estão rodando, cada um com há quanto tempo começou. Quando terminam, saem da lista e entram na contagem de concluídas (ou de falhas). Enquanto houver tarefas rodando, mini-Pingos ficam ao lado dele. Cada subagente em execução aparece como um mini-Pingo com o nome da tarefa e o que ele está fazendo naquele momento ("lendo pane.tsx", "pesquisando…"), tanto no app quanto no terminal. O cartão só aparece depois que alguma tarefa começa.
+**Em segundo plano**: comandos, subagentes e monitores que estão rodando, cada um com há quanto tempo começou. Quando terminam, saem da lista e entram na contagem de concluídas (ou de falhas). No fim de cada resposta, o Pingo confere a lista com o que o Claude Code diz que ainda está rodando, e o que já acabou sai mesmo que o aviso de término não tenha chegado. Enquanto houver tarefas rodando, mini-Pingos ficam ao lado dele. Cada subagente em execução aparece como um mini-Pingo com o nome da tarefa e o que ele está fazendo naquele momento ("lendo pane.tsx", "pesquisando…"), tanto no app quanto no terminal. O cartão só aparece depois que alguma tarefa começa.
 
 **Uso de tokens**, uma barra para cada medida, com o que ainda resta:
 
