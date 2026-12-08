@@ -70,6 +70,8 @@ export type Helper = {
   check?: CheckKind
   /** A subagent's id, as its own tool calls carry it. */
   agentId?: string
+  /** The subagent that started it, if one did: its work ends with it. */
+  owner?: string
   /** What a subagent is doing right now: its mini-Pingo's mood and words. */
   mood?: Mood
   detail?: string

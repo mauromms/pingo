@@ -30,6 +30,18 @@ export const endHelper = (
 }
 
 /**
+ * Takes off the commands and monitors a subagent started: the engine stops
+ * them when it ends, and their notifications, meant for it, never come.
+ */
+export const endOwnedBy = (was: Helpers, agentId: string): Helpers =>
+  was.running
+    .filter(one => one.owner === agentId)
+    .reduce((helpers, one) => endHelper(helpers, one.id, 'stopped'), was)
+
+/** Clears the list, keeping the counts: for work Pingo lost track of. */
+export const clearHelpers = (was: Helpers): Helpers => ({ ...was, running: [] })
+
+/**
  * Ties a subagent that just started to the helper its Agent call put on the
  * list: the newest one of that description with no agent yet. With no such
  * helper (a workflow's agent, a fork), it gets one of its own.
