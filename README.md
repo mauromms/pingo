@@ -83,7 +83,7 @@ Um resumo fica fixo embaixo do campo de mensagem:
 💧 ⎇ claude/novo-painel +2,4k −34 ↑2 · contexto 50% livre · 5h 70% disp. (renova em 2h10) · ⏳ 2 em segundo plano
 ```
 
-O painel abre sozinho ao iniciar a sessão e quando o app se reconecta. Para abri-lo a qualquer momento, use `/pingo`; `/pingo resumo` mostra o resumo da sessão, `/pingo chapéu` troca o chapéu dele e `/pingo limpar` esvazia a lista de segundo plano. No terminal, o Pingo aparece em texto, com a janela em tela cheia e larga (110 colunas ou mais).
+O painel abre sozinho ao iniciar a sessão e quando o app se reconecta. Para abri-lo a qualquer momento, use `/pingo`; `/pingo resumo` mostra o resumo da sessão, `/pingo chapéu` troca o chapéu dele e `/pingo limpar` esvazia a lista de segundo plano. No terminal, o Pingo aparece em texto, com a janela em tela cheia e larga (110 colunas ou mais). Se outra aba cobrir o painel (por exemplo, a do `/diff`), o Pingo continua lá, como uma aba atrás: `/pingo` o traz de volta para a frente (Esc devolve o teclado ao campo de mensagem), e `/diff` de novo fecha a aba das alterações.
 
 ## Instalação
 

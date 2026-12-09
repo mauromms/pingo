@@ -591,3 +591,32 @@ test('a hat picked in an earlier session is still on', async ($, on) => {
   expect(alt).toMatch(/^Pingo, o mascote, de gorro de lã:/)
   await ui.unmount()
 })
+
+test('/pingo brings Pingo back to the front when another tab covers him', async ($, on) => {
+  const opens: { focus?: true }[] = []
+  let isShown = false
+
+  on('command.register', () => ({ value: { command: 'pingo' } }))
+  on('ui.open', (_, e) => (opens.push({ focus: e.focus }), { value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'pingo', title: 'Pingo', isShown, isFocused: false, isPlaced: true }] }))
+  on('clock.every', () => ({ value: undefined }))
+  on('command.run', () => ({ text: '' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  opens.length = 0
+
+  // Behind the /diff view: a focused open raises him.
+  const raised = await $.command.run({ command: 'pingo', args: '' } as never)
+
+  expect(raised.text).toMatch(/^Pingo voltou para a frente!/)
+  expect(opens).toEqual([{ focus: true }])
+
+  // Already in front: no focus taken.
+  isShown = true
+  opens.length = 0
+  const shown = await $.command.run({ command: 'pingo', args: '' } as never)
+
+  expect(shown.text).toMatch(/^Pingo chegou!/)
+  expect(opens).toEqual([{ focus: undefined }])
+})
