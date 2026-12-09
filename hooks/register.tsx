@@ -463,7 +463,17 @@ export const register: Register = on => {
 
       return { text: summaryText(sums, await read($, scene)) }
     }
-    const opened = await open($)
+    // Behind another tab (the /diff view, another plugin's pane), the person's
+    // /pingo brings him to the front: a focused open raises the pane.
+    const isBehind = await $.ui
+      .panes()
+      .then(panes => panes.some(pane => pane.id === PANE && pane.isPlaced && !pane.isShown))
+      .catch(() => false)
+    const opened = await (isBehind ? $.ui.open({ id: PANE, title: 'Pingo', focus: true }) : open($))
+
+    if (isBehind && opened.isPlaced) {
+      return { text: 'Pingo voltou para a frente! 💧 (Esc devolve o teclado ao campo de mensagem.)' }
+    }
 
     return {
       text: opened.isPlaced
